@@ -4,7 +4,7 @@ import shutil
 import time
 import uuid
 
-from flask import Flask, session
+from quart import Quart as Flask, session
 
 from util.audio import generateTossupTextSync, saveTossupSpeaking
 

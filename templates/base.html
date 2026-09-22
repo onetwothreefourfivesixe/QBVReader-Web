@@ -1,0 +1,45 @@
+{#
+  The one page skeleton every screen extends. It owns the <head>, the navbar,
+  the footer, and the shared scripts, so a page only has to say what is
+  different about it:
+
+    {% extends 'base.html' %}
+    {% set active = 'install' %}          which navbar link is highlighted
+    {% block title %}...{% endblock %}    tab title
+    {% block styles %}...{% endblock %}   extra stylesheets
+    {% block content %}...{% endblock %}  the page body
+    {% block scripts %}...{% endblock %}  extra scripts, after Bootstrap
+
+  Flow pages (text, cards, forms) keep the default footer and the sticky-footer
+  layout. App pages (the reader) set body_class to "page-app" and empty the
+  footer block, since they fill the viewport themselves.
+#}
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}QBVReader{% endblock %}</title>
+    <link rel="icon" type="image/x-icon" href="{{ url_for('static', filename='favicon.ico') }}">
+    <link rel="manifest" href="{{ url_for('static', filename='assets/site.webmanifest') }}">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/site.css') }}">
+    {% block styles %}{% endblock %}
+</head>
+
+<body class="{% block body_class %}page-flow{% endblock %}" {% block body_attrs %}{% endblock %}>
+    {% include 'components/navbar.html' %}
+
+    <main class="site-main">
+        {% block content %}{% endblock %}
+    </main>
+
+    {% block footer %}{% include 'components/footer.html' %}{% endblock %}
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    {% block scripts %}{% endblock %}
+</body>
+
+</html>

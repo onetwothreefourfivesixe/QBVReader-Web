@@ -1,9 +1,12 @@
+import io
 import os
 import re
 import json
 import logging
+import wave
 from dotenv import load_dotenv
-from google.cloud import texttospeech
+from google.api_core.exceptions import Unauthenticated
+from google.cloud import speech, texttospeech
 
 import numpy
 import aeneas.wavfile
@@ -100,9 +103,26 @@ def saveTossupSpeaking(text="", speaking_speed=1.0, textPath='temp/myFile.txt', 
         speaking_rate=speaking_speed
     )
 
-    response = client.synthesize_speech(
-        input=synthesis_input, voice=voice, audio_config=audio_config
-    )
+    try:
+        response = client.synthesize_speech(
+            input=synthesis_input, voice=voice, audio_config=audio_config
+        )
+    except Unauthenticated:
+        # The service-account token is signed and expiry-checked against the
+        # local clock. WSL's clock stalls while the host sleeps, so a cached
+        # token can be dead while still looking valid. A fresh client signs a
+        # new one, which recovers unless the clock is more than an hour off.
+        logger.warning("TTS access token rejected; retrying with a fresh client")
+        try:
+            response = texttospeech.TextToSpeechClient().synthesize_speech(
+                input=synthesis_input, voice=voice, audio_config=audio_config
+            )
+        except Unauthenticated as e:
+            raise RuntimeError(
+                "Google rejected the TTS credentials twice. If the key in "
+                "GOOGLE_APPLICATION_CREDENTIALS is still enabled, the system "
+                "clock is probably wrong (on WSL: `sudo hwclock -s`)."
+            ) from e
 
     # Write the audio content to a file
     with open(audioPath, "wb") as audio_file:
@@ -147,3 +167,75 @@ def generateTossupTextSync(audio_file_path="temp/audio.mp3", text_file_path="tem
             audio_file_path, type(e).__name__, e, exc_info=True
         )
         return False
+
+# ----------------------------------------------------------------------
+# Speech to text, for answers spoken into the microphone
+# ----------------------------------------------------------------------
+
+class TranscriptionError(Exception):
+    """Google could not be asked, or refused to answer. Distinct from an
+    empty transcript, which means the recording held no speech."""
+
+
+def _wav_params(data: bytes):
+    """(sample_rate, channels) from a RIFF/WAV header, or None if the bytes
+    are not a WAV file. The browser records LINEAR16 into a WAV container so
+    the server does not have to guess the device's sample rate."""
+    try:
+        with wave.open(io.BytesIO(data), 'rb') as wf:
+            if wf.getsampwidth() != 2:
+                return None
+            return wf.getframerate(), wf.getnchannels()
+    except (wave.Error, EOFError):
+        return None
+
+
+def audioToText(audioPath='temp/audio.mp3', audio_bytes=None, client=None):
+    """Transcribe a short spoken answer.
+
+    Reads `audio_bytes` if given, otherwise the file at `audioPath`. The audio
+    must be LINEAR16; when it carries a WAV header the sample rate and channel
+    count are taken from it, otherwise 48 kHz stereo is assumed.
+
+    Returns the transcript, or '' when the recording contained no recognisable
+    speech. Raises TranscriptionError if the request itself failed, so the
+    caller can tell a silent player from a broken service.
+    """
+    if audio_bytes is None:
+        with open(audioPath, 'rb') as wf:
+            audio_bytes = wf.read()
+
+    sample_rate, channels = _wav_params(audio_bytes) or (48000, 2)
+    audio = speech.RecognitionAudio(content=audio_bytes)
+    config = speech.RecognitionConfig(
+        encoding=speech.RecognitionConfig.AudioEncoding.LINEAR16,
+        sample_rate_hertz=sample_rate,
+        language_code="en-US",
+        audio_channel_count=channels,
+        enable_automatic_punctuation=True,
+        use_enhanced=True,
+        model="latest_short",
+    )
+
+    if client is None:
+        client = speech.SpeechClient()
+
+    # Buzz answers are short clips, so use the synchronous recognize() instead
+    # of long_running_recognize(): the latter queues/polls an operation (meant
+    # for audio > 1 min) and is several seconds slower for a few-second answer.
+    try:
+        try:
+            response = client.recognize(config=config, audio=audio)
+        except Unauthenticated:
+            # Same stale-token problem as synthesis above: retry once with a
+            # client that signs a fresh token.
+            logger.warning("STT access token rejected; retrying with a fresh client")
+            response = speech.SpeechClient().recognize(config=config, audio=audio)
+    except Exception as e:
+        logger.error(f"Error in audioToText: {e}")
+        raise TranscriptionError(str(e)) from e
+
+    answer = " ".join(
+        result.alternatives[0].transcript for result in response.results if result.alternatives
+    )
+    return answer.strip()

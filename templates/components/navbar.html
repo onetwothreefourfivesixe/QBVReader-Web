@@ -1,0 +1,40 @@
+{#
+  Site navigation. The link list lives here and nowhere else; a page marks its
+  own link by setting `active` to the endpoint name (it defaults to the
+  endpoint that rendered the page).
+#}
+{% set nav_links = [
+    ('landing', 'Home'),
+    ('play', 'Play'),
+    ('multiplayer', 'Multiplayer'),
+    ('install', 'Install'),
+    ('changelog', 'Changelog'),
+    ('privacy_policy', 'Privacy Policy'),
+    ('terms_of_service', 'Terms of Service'),
+] %}
+{% set current = active if active is defined else (request.endpoint if request else none) %}
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark site-navbar">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="{{ url_for('landing') }}"><b>QBV</b>Reader</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav"
+            aria-controls="navbarNav" aria-expanded="false" aria-label="Toggle navigation">
+            <span class="navbar-toggler-icon"></span>
+        </button>
+        <div class="collapse navbar-collapse" id="navbarNav">
+            <ul class="navbar-nav">
+                {% for endpoint, label in nav_links %}
+                <li class="nav-item">
+                    <a class="nav-link{% if endpoint == current %} active{% endif %}"
+                        {% if endpoint == current %}aria-current="page"{% endif %}
+                        href="{{ url_for(endpoint) }}">{{ label }}</a>
+                </li>
+                {% endfor %}
+                <li class="nav-item">
+                    <a class="nav-link" href="https://forms.gle/pro5Zvx4UDqc92Jd9" target="_blank" rel="noopener noreferrer">
+                        <i class="fas fa-bug"></i> Report Bug
+                    </a>
+                </li>
+            </ul>
+        </div>
+    </div>
+</nav>

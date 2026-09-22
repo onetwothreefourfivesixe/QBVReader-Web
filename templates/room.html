@@ -1,0 +1,261 @@
+{% extends 'base.html' %}
+{% set active = 'play' if solo else 'multiplayer' %}
+
+{% block title %}{% if solo %}QBVReader{% else %}QBVReader Room {{ code }}{% endif %}{% endblock %}
+
+{% block styles %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/player.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/room.css') }}">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css">
+{% endblock %}
+
+{# The reader fills the viewport itself and has no footer #}
+{% block body_class %}page-app{% endblock %}
+{% block body_attrs %}data-room-code="{{ code }}" data-solo="{{ '1' if solo else '0' }}" data-voice="{{ '1' if voice else '0' }}"{% endblock %}
+{% block footer %}{% endblock %}
+
+{% block content %}
+    {% if not solo %}
+    <!-- Asked once, before connecting, so the others see a name rather than an id -->
+    <div id="nameOverlay" class="name-overlay" hidden>
+        <form id="nameForm">
+            <label for="nameInput"><strong>What should the others call you?</strong></label>
+            <input type="text" id="nameInput" maxlength="24" autocomplete="nickname" required>
+            <button type="submit" class="next-tossup-button">Join room {{ code }}</button>
+        </form>
+    </div>
+    {% endif %}
+
+    <div class="notification-container">
+        <div class="notification hidden">
+            <span class="notification-message"></span>
+        </div>
+    </div>
+
+    <div class="timer-display hidden">
+        <div class="buzz-timer hidden">
+            <span class="timer-label">Time to buzz:</span>
+            <span class="timer-value">8</span>
+        </div>
+        <div class="answer-timer hidden">
+            <span class="timer-label">Time to answer:</span>
+            <span class="timer-value">10</span>
+        </div>
+    </div>
+
+    <div class="main-container">
+        <!-- Left column: room, players, game settings -->
+        <div class="game-settings">
+            <div class="settings-scroll">
+                <div class="settings-group">
+                    {% if not solo %}
+                    <div class="room-code-panel">
+                        <span class="room-code-label">Room code</span>
+                        <span class="room-code" id="roomCode">{{ code }}</span>
+                        <div class="room-code-actions">
+                            <button type="button" id="copyLink" class="copy-link-button">Copy invite link</button>
+                            <span id="connStatus" class="conn-status">Connecting…</span>
+                        </div>
+                    </div>
+
+                    <h3>Players</h3>
+                    <ul id="playerList" class="player-list"></ul>
+                    {% endif %}
+
+                    <h3>Game Settings</h3>
+                    {% if not solo %}
+                    <p class="host-only-note" id="hostNote">Only the host can change the game settings.</p>
+                    {% endif %}
+                    <div class="setting-item text-display-controls" id="text-toggle-container">
+                        <label class="switch">
+                            <input type="checkbox" id="show-text-toggle" checked>
+                            <span class="slider round"></span>
+                        </label>
+                        <label class="setting-label" for="show-text-toggle">Show Tossup Text</label>
+                    </div>
+                    {# Personal, like the text toggle: each player's own microphone. Hidden when the server has no speech service or the browser cannot record. #}
+                    <div class="setting-item" id="voice-answer-item" {% if not voice %}hidden{% endif %}>
+                        <label class="switch">
+                            <input type="checkbox" id="voice-answer-toggle">
+                            <span class="slider round"></span>
+                        </label>
+                        <label class="setting-label" for="voice-answer-toggle" title="After you buzz, say your answer instead of typing it">Answer by Voice</label>
+                    </div>
+                    <div class="setting-item">
+                        <label class="switch">
+                            <input type="checkbox" id="allow-rebuzz-toggle" class="settings-input host-only">
+                            <span class="slider round"></span>
+                        </label>
+                        <label class="setting-label" for="allow-rebuzz-toggle">Allow Re-buzzing</label>
+                    </div>
+                    <div class="setting-item plain">
+                        <button id="resetScores" class="reset-button host-only">Reset Scores</button>
+                    </div>
+                    <div class="setting-item stacked">
+                        <label class="setting-label" for="reading-speed">Reading Speed: <span
+                                id="reading-speed-value">1.0x</span></label>
+                        <input type="range" id="reading-speed" class="settings-input host-only" min="0.75" max="1.5"
+                            step="0.05" value="1.0">
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="shortcut-box">
+            <p>Shortcuts:</p>
+            <p><strong>N</strong>: Next{% if not solo %} (host){% endif %}</p>
+            <p><strong>P</strong>: Pause{% if not solo %} (host){% endif %}</p>
+            <p><strong>Spacebar</strong>: Buzz</p>
+            <p><strong>Enter</strong>: Send answer</p>
+        </div>
+
+        <!-- Centre column: the tossup -->
+        <div class="tossup-area">
+            <div class="tossup-controls">
+                <div class="button-container">
+                    <button id="nextTossup" class="next-tossup-button" title="Shortcut: N" disabled>Next</button>
+                    <button id="pauseButton" class="pause-button" title="Shortcut: P" disabled>Pause</button>
+                    <button id="buzzButton" class="buzz-button" title="Shortcut: Spacebar" disabled>Buzz</button>
+                    {% if solo %}
+                    <div class="score-display">
+                        <div class="score-item">
+                            <span class="score-label">Powers:</span>
+                            <span class="score-value" id="powerScore">0</span>
+                        </div>
+                        <div class="score-item">
+                            <span class="score-label">Tens:</span>
+                            <span class="score-value" id="tenScore">0</span>
+                        </div>
+                        <div class="score-item">
+                            <span class="score-label">Negs:</span>
+                            <span class="score-value" id="negScore">0</span>
+                        </div>
+                        <div class="score-item">
+                            <span class="score-label">Total:</span>
+                            <span class="score-value" id="totalScore">0</span>
+                        </div>
+                    </div>
+                    {% else %}
+                    <span id="tossupNumber" class="tossup-number"></span>
+                    {% endif %}
+                </div>
+                <div class="progress-container">
+                    <div class="progress-bar"></div>
+                </div>
+            </div>
+
+            <div id="statusBanner" class="status-banner hidden"></div>
+            <button type="button" id="enableAudio" class="enable-audio-button" hidden>Tap to enable audio</button>
+
+            <div class="tossup-text-container">
+                <div class="tossup-metadata hidden">
+                    <div class="set-name"></div>
+                </div>
+                <div class="text-display hidden">
+                    <div class="tossup-text"></div>
+                </div>
+                <div class="answer-display hidden">
+                    <div id="answer" class="answer"></div>
+                </div>
+            </div>
+            <div class="answer-input-container hidden">
+                <input type="text" id="answerInput" placeholder="Type your answer..." disabled>
+                <button type="button" id="voiceButton" class="voice-button" title="Stop recording and send your answer" hidden>
+                    <span class="voice-dot" aria-hidden="true"></span>
+                    <span class="voice-label">Done</span>
+                </button>
+                <button id="submitAnswer" class="submit-button" disabled>Submit</button>
+            </div>
+
+            <audio id="audio" class="hidden" preload="auto"></audio>
+
+            {% if not solo %}
+            <!-- Every buzz in the room, as it happens -->
+            <div class="tossup-history">
+                <div class="collapsible-header" data-target="results-content" data-persist role="button" tabindex="0"
+                    aria-expanded="true" aria-controls="results-content">
+                    <label>Buzzes this session</label>
+                    <span class="collapse-icon" aria-hidden="true">▼</span>
+                </div>
+                <div id="results-content" class="collapsible-content">
+                    <div class="history-panel">
+                        <p id="resultsEmpty" class="history-empty">Buzzes and answers will be listed here.</p>
+                        <ul id="resultsFeed" class="results-feed"></ul>
+                    </div>
+                </div>
+            </div>
+            {% endif %}
+
+            <!-- Tossups already read, with their audio, for replaying -->
+            <div class="tossup-history">
+                <div class="collapsible-header" data-target="history-content" data-persist role="button" tabindex="0"
+                    aria-expanded="true" aria-controls="history-content">
+                    <label>Previous Tossups <span class="history-count">0</span></label>
+                    <span class="collapse-icon" aria-hidden="true">▼</span>
+                </div>
+                <div id="history-content" class="collapsible-content">
+                    <div class="history-panel">
+                        <p class="history-empty">Tossups you read this session will be listed here.</p>
+                        <div class="history-list"></div>
+                        <button type="button" id="clearHistory" class="clear-history-button">Clear History</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right column: question settings -->
+        <div class="question-settings">
+            <div class="settings-scroll">
+                <div class="controls">
+                    <div class="input-group">
+                        <div class="collapsible-header collapsed" data-target="difficulty-content" data-persist
+                            role="button" tabindex="0" aria-expanded="false" aria-controls="difficulty-content">
+                            <label>Difficulty Levels:</label>
+                            <span class="collapse-icon" aria-hidden="true">▼</span>
+                        </div>
+                        <div id="difficulty-content" class="collapsible-content collapsed">
+                            <div class="checkbox-group">
+                                <label class="checkbox-label"><input type="checkbox" name="difficulty" value="1" class="settings-input host-only"> 1 - Middle School</label>
+                                <label class="checkbox-label"><input type="checkbox" name="difficulty" value="2" class="settings-input host-only"> 2 - Easy High School</label>
+                                <label class="checkbox-label"><input type="checkbox" name="difficulty" value="3" class="settings-input host-only"> 3 - Regular High School</label>
+                                <label class="checkbox-label"><input type="checkbox" name="difficulty" value="4" class="settings-input host-only"> 4 - Hard High School</label>
+                                <label class="checkbox-label"><input type="checkbox" name="difficulty" value="5" class="settings-input host-only"> 5 - National High School</label>
+                                <label class="checkbox-label"><input type="checkbox" name="difficulty" value="6" class="settings-input host-only"> 6 - Easy College</label>
+                                <label class="checkbox-label"><input type="checkbox" name="difficulty" value="7" class="settings-input host-only"> 7 - Medium College</label>
+                                <label class="checkbox-label"><input type="checkbox" name="difficulty" value="8" class="settings-input host-only"> 8 - Regionals College</label>
+                                <label class="checkbox-label"><input type="checkbox" name="difficulty" value="9" class="settings-input host-only"> 9 - Nationals College</label>
+                                <label class="checkbox-label"><input type="checkbox" name="difficulty" value="10" class="settings-input host-only"> 10 - Hard Nationals College</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <div class="collapsible-header collapsed" data-target="subjects-content" data-persist
+                            role="button" tabindex="0" aria-expanded="false" aria-controls="subjects-content">
+                            <label>Subjects:</label>
+                            <span class="collapse-icon" aria-hidden="true">▼</span>
+                        </div>
+                        <div id="subjects-content" class="collapsible-content collapsed">
+                            <div class="checkbox-group">
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Science" class="settings-input host-only"> Science</label>
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="History" class="settings-input host-only"> History</label>
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Literature" class="settings-input host-only"> Literature</label>
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Fine Arts" class="settings-input host-only"> Fine Arts</label>
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Geography" class="settings-input host-only"> Geography</label>
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Religion" class="settings-input host-only"> Religion</label>
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Mythology" class="settings-input host-only"> Mythology</label>
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Philosophy" class="settings-input host-only"> Philosophy</label>
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Social Science" class="settings-input host-only"> Social Science</label>
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Current Events" class="settings-input host-only"> Current Events</label>
+                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Trash" class="settings-input host-only"> Trash</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+{% endblock %}
+
+{% block scripts %}
+<script type="module" src="{{ url_for('static', filename='js/room.js') }}"></script>
+{% endblock %}

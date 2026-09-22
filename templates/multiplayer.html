@@ -1,0 +1,108 @@
+{% extends 'base.html' %}
+{% from 'components/macros.html' import hero %}
+{% set active = 'multiplayer' %}
+
+{% block title %}QBVReader Multiplayer{% endblock %}
+
+{% block content %}
+{{ hero('Play with friends', 'Everyone in a room hears the same tossup at the same time. First to buzz answers.') }}
+
+<section class="py-5">
+    <div class="container" style="max-width: 640px;">
+        {% if missing %}
+        <div class="alert alert-warning" role="alert">
+            Room <strong>{{ missing }}</strong> was not found. It may have closed after everyone left.
+        </div>
+        {% endif %}
+
+        <div class="mb-4">
+            <label class="form-label" for="playerName">Your name</label>
+            <input type="text" id="playerName" class="form-control form-control-lg" maxlength="24"
+                placeholder="How you will appear to the others" autocomplete="nickname">
+        </div>
+
+        <div class="row g-4">
+            <div class="col-md-6">
+                <div class="card site-card h-100">
+                    <div class="card-body d-flex flex-column">
+                        <h2 class="h5 card-title">Start a room</h2>
+                        <p class="card-text flex-grow-1">You will be the host. You choose the question settings and
+                            press Next for everyone.</p>
+                        <button id="createRoom" class="btn btn-qbv btn-lg">Create room</button>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card site-card h-100">
+                    <div class="card-body d-flex flex-column">
+                        <h2 class="h5 card-title">Join a room</h2>
+                        <p class="card-text flex-grow-1">Enter the four-letter code the host shared with you.</p>
+                        <form id="joinForm" class="d-flex gap-2">
+                            <input type="text" id="joinCode" class="form-control form-control-lg text-uppercase"
+                                maxlength="4" placeholder="ABCD" autocomplete="off" spellcheck="false"
+                                style="letter-spacing: 0.2em;">
+                            <button type="submit" class="btn btn-outline-primary btn-lg">Join</button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <p id="lobbyError" class="text-danger mt-3" hidden></p>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script type="module">
+    const NAME_KEY = 'qbv-player-name';
+    const nameInput = document.getElementById('playerName');
+    const createButton = document.getElementById('createRoom');
+    const joinForm = document.getElementById('joinForm');
+    const joinCode = document.getElementById('joinCode');
+    const errorLine = document.getElementById('lobbyError');
+
+    try { nameInput.value = localStorage.getItem(NAME_KEY) || ''; } catch (e) { /* no storage */ }
+
+    function saveName() {
+        const name = nameInput.value.trim();
+        if (!name) {
+            showError('Enter a name first.');
+            nameInput.focus();
+            return null;
+        }
+        try { localStorage.setItem(NAME_KEY, name); } catch (e) { /* no storage */ }
+        return name;
+    }
+
+    function showError(message) {
+        errorLine.textContent = message;
+        errorLine.hidden = false;
+    }
+
+    createButton.addEventListener('click', async () => {
+        if (!saveName()) return;
+        createButton.disabled = true;
+        try {
+            const response = await fetch('/rooms', { method: 'POST' });
+            const data = await response.json();
+            if (!data.success) throw new Error(data.error || 'Could not create a room');
+            window.location.href = data.url;
+        } catch (error) {
+            showError(error.message);
+            createButton.disabled = false;
+        }
+    });
+
+    joinForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (!saveName()) return;
+        const code = joinCode.value.trim().toUpperCase();
+        if (code.length !== 4) {
+            showError('Room codes are four letters.');
+            joinCode.focus();
+            return;
+        }
+        window.location.href = `/room/${code}`;
+    });
+</script>
+{% endblock %}

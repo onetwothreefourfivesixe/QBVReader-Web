@@ -1,0 +1,42 @@
+{#
+  Reusable pieces of page. Import with:
+      {% from 'components/macros.html' import hero, page_title, version_card, numbered_section %}
+#}
+
+{# The blue banner at the top of a page. Call with {% call %} to add buttons. #}
+{% macro hero(title, lead=None) %}
+<header class="site-hero text-white text-center">
+    <div class="container">
+        <h1>{{ title }}</h1>
+        {% if lead %}<p class="lead">{{ lead }}</p>{% endif %}
+        {% if caller %}<div class="site-hero-actions">{{ caller() }}</div>{% endif %}
+    </div>
+</header>
+{% endmacro %}
+
+{# Heading for a flow page, with an optional intro paragraph passed as the call body. #}
+{% macro page_title(title) %}
+<h2 class="site-page-title text-center">{{ title }}</h2>
+{% if caller %}<p class="site-page-intro text-center">{{ caller() }}</p>{% endif %}
+{% endmacro %}
+
+{# One release on the changelog; the call body is the list items. #}
+{% macro version_card(version, released) %}
+<div class="card site-card mb-4">
+    <div class="card-body">
+        <h5 class="card-title">Version {{ version }}</h5>
+        <h6 class="card-subtitle mb-2 text-muted">Released on {{ released }}</h6>
+        <ul class="mb-0">
+            {{ caller() }}
+        </ul>
+    </div>
+</div>
+{% endmacro %}
+
+{# A numbered clause on the policy pages; the call body is the paragraph. #}
+{% macro numbered_section(number, heading) %}
+<section class="site-clause">
+    <h4>{{ number }}. {{ heading }}</h4>
+    <p>{{ caller() }}</p>
+</section>
+{% endmacro %}

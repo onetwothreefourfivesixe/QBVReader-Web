@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% from 'components/macros.html' import page_title %}
+
+{% block title %}About QBVReader{% endblock %}
+
+{% block content %}
+<div class="container site-page">
+    {% call page_title('About QBVReader') %}
+    An audio quiz bowl reader for practising alone, with friends in a room, or in a Discord server.
+    {% endcall %}
+    <p>
+        QBVReader reads tossups aloud with synthesized speech and shows the text as it is spoken. Buzz whenever
+        you know the answer, type it in, and it is checked against the answer line. Scores are tracked as powers,
+        tens, and negs, just like a real match.
+    </p>
+    <p>
+        Questions come from the <a href="https://www.qbreader.org" target="_blank" rel="noopener noreferrer">QBReader</a>
+        database, so you can pick the difficulties and subjects you want to practise. Play solo, or open a room and
+        share its code so everyone hears the same tossup and races to buzz.
+    </p>
+    <p>
+        This is a passion project of <a href="https://github.com/onetwothreefourfivesixe">Edward Lin</a>. Bugs and
+        suggestions are welcome on the <a href="https://discord.gg/TwhscUWy9z" target="_blank"
+            rel="noopener noreferrer">Discord server</a>.
+    </p>
+</div>
+{% endblock %}

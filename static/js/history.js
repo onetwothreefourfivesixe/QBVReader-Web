@@ -5,7 +5,7 @@
 // folder on the server (one sub-folder per tossup) until the session is
 // cleaned up, which is what makes replaying an old tossup possible.
 
-const STORAGE_KEY = 'qbv-tossup-history';
+const DEFAULT_STORAGE_KEY = 'qbv-tossup-history';
 
 // Keep in sync with MAX_STORED_TOSSUPS in util/util.py — the server only keeps
 // that many audio folders, so older entries would have nothing to play.
@@ -20,7 +20,10 @@ const RESULTS = {
 };
 
 export class TossupHistory {
-    constructor({ list, count, empty, clearButton }) {
+    constructor({ list, count, empty, clearButton, storageKey = DEFAULT_STORAGE_KEY }) {
+        // Each multiplayer room keeps its own list, so one tab can move
+        // between rooms without mixing their tossups
+        this.storageKey = storageKey;
         this.listElement = list;
         this.countElement = count;
         this.emptyElement = empty;
@@ -43,7 +46,7 @@ export class TossupHistory {
 
     read() {
         try {
-            const stored = sessionStorage.getItem(STORAGE_KEY);
+            const stored = sessionStorage.getItem(this.storageKey);
             const parsed = stored ? JSON.parse(stored) : [];
             return Array.isArray(parsed) ? parsed : [];
         } catch (error) {
@@ -54,14 +57,14 @@ export class TossupHistory {
 
     write() {
         try {
-            sessionStorage.setItem(STORAGE_KEY, JSON.stringify(this.entries));
+            sessionStorage.setItem(this.storageKey, JSON.stringify(this.entries));
         } catch (error) {
             // Realistically only a quota error. Drop the oldest half and retry
             // once rather than losing the whole history.
             console.error('Could not save tossup history:', error);
             this.entries = this.entries.slice(0, Math.ceil(this.entries.length / 2));
             try {
-                sessionStorage.setItem(STORAGE_KEY, JSON.stringify(this.entries));
+                sessionStorage.setItem(this.storageKey, JSON.stringify(this.entries));
             } catch (retryError) {
                 console.error('Giving up on saving tossup history:', retryError);
             }

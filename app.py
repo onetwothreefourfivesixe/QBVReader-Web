@@ -38,6 +38,10 @@ app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=1)  # Optional: set se
 
 # Configuration
 app.config['UPLOAD_FOLDER'] = os.getenv('UPLOAD_FOLDER', 'static/audio')
+# Quart would otherwise tell browsers to keep static files for 12 hours, so a
+# changed stylesheet or script went unseen until then. With max-age 0 the
+# browser revalidates each time and gets a cheap 304 while a file is unchanged.
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
 app.config['GOOGLE_APPLICATION_CREDENTIALS'] = os.getenv('GOOGLE_APPLICATION_CREDENTIALS')
 
 # A spoken answer is at most ANSWER_SECONDS of 16-bit mono at 48 kHz, well
@@ -146,6 +150,18 @@ def _generate_tossup_sync(owner_id: str, difficulties, subjects, reading_speed: 
 async def inject_globals():
     """Values every template can use; the shared footer needs the year."""
     return {'current_year': datetime.now().year}
+
+
+@app.template_global()
+def static_url(filename: str) -> str:
+    """url_for('static') with the file's modification time as a version, so
+    stylesheets and scripts get a new URL whenever they change and are never
+    served stale from a browser or proxy cache."""
+    try:
+        version = int(os.stat(os.path.join(app.static_folder, filename)).st_mtime)
+    except OSError:
+        return url_for('static', filename=filename)
+    return url_for('static', filename=filename, v=version)
 
 
 @app.route('/')

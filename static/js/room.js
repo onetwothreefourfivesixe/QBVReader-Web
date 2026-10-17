@@ -12,6 +12,7 @@
 import { Tossup } from './tossup.js';
 import { TossupHistory } from './history.js';
 import { VoiceRecorder } from './recorder.js';
+import { MobileLayout } from './mobile.js';
 
 const NAME_KEY = 'qbv-player-name';
 const SHOW_TEXT_KEY = 'qbv-show-text';
@@ -99,6 +100,10 @@ document.addEventListener('DOMContentLoaded', () => {
         clearButton: $('clearHistory'),
         storageKey: solo ? undefined : `qbv-tossup-history:${roomCode}`,
     });
+
+    // Phones: panels in bottom sheets, bars above the keyboard, and the
+    // text kept in view as it is read. Inert on a wide screen.
+    const mobileLayout = new MobileLayout();
 
     // ------------------------------------------------------------------
     // Client state (all of it mirrors the server)
@@ -263,6 +268,11 @@ document.addEventListener('DOMContentLoaded', () => {
         renderTimer();
         syncPlayback();
         if (solo) scheduleSave();
+
+        mobileLayout.refresh();
+        if (s.state === 'playTossup' && (!previous || previous.state !== 'playTossup')) {
+            mobileLayout.onTossupStart();
+        }
     }
 
     // ------------------------------------------------------------------
@@ -545,6 +555,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (audio.duration) {
             progressBar.style.width = `${(audio.currentTime / audio.duration) * 100}%`;
         }
+        // On a phone the latest words must stay above the action bar
+        if (!audio.paused && showTextToggle.checked) mobileLayout.follow(tossupTextElement);
     });
 
     audio.addEventListener('ended', () => {
@@ -566,6 +578,7 @@ document.addEventListener('DOMContentLoaded', () => {
             setNameElement.textContent = data.setName;
             tossupMetadata.classList.remove('hidden');
         }
+        requestAnimationFrame(() => mobileLayout.follow(answerDisplay));
 
         // A reconnecting client is sent the reveal again; only record it once
         if (live && live.id === data.tossupId) {
@@ -682,7 +695,20 @@ document.addEventListener('DOMContentLoaded', () => {
     // Player actions
     // ------------------------------------------------------------------
     nextButton.addEventListener('click', () => send('next'));
-    buzzButton.addEventListener('click', () => send('buzz'));
+    buzzButton.addEventListener('click', () => {
+        if (mobileLayout.active) {
+            // iOS only raises the keyboard for a focus() made inside the tap
+            // itself, so the answer box opens now rather than when the server
+            // confirms the buzz. If someone else had it, the next state
+            // message hides the box again.
+            answerInputContainer.classList.remove('hidden');
+            answerInput.disabled = false;
+            answerInput.value = '';
+            if (!voiceOn()) answerInput.focus({ preventScroll: true });
+            if (navigator.vibrate) navigator.vibrate(30);
+        }
+        send('buzz');
+    });
     pauseButton.addEventListener('click', () => {
         if (!snapshot || !snapshot.playback) return;
         send(snapshot.playback.playing ? 'pause' : 'resume');

@@ -66,6 +66,15 @@
                     {% if not solo %}
                     <p class="host-only-note" id="hostNote">Only the host can change the game settings.</p>
                     {% endif %}
+                    {# Phones only: the tossup text size, kept in the browser #}
+                    <div class="setting-item text-size-item">
+                        <span class="setting-label">Text size</span>
+                        <div class="text-size-buttons">
+                            <button type="button" class="step-button" data-text-step="-1" aria-label="Smaller text">A−</button>
+                            <span id="text-size-value" class="text-size-value">100%</span>
+                            <button type="button" class="step-button" data-text-step="1" aria-label="Larger text">A+</button>
+                        </div>
+                    </div>
                     <div class="setting-item text-display-controls" id="text-toggle-container">
                         <label class="switch">
                             <input type="checkbox" id="show-text-toggle" checked>
@@ -94,8 +103,12 @@
                     <div class="setting-item stacked">
                         <label class="setting-label" for="reading-speed">Reading Speed: <span
                                 id="reading-speed-value">1.0x</span></label>
-                        <input type="range" id="reading-speed" class="settings-input host-only" min="0.75" max="1.5"
-                            step="0.05" value="1.0">
+                        <div class="speed-row">
+                            <button type="button" class="step-button host-only" data-speed-step="-1" aria-label="Slower">−</button>
+                            <input type="range" id="reading-speed" class="settings-input host-only" min="0.75" max="1.5"
+                                step="0.05" value="1.0">
+                            <button type="button" class="step-button host-only" data-speed-step="1" aria-label="Faster">+</button>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -111,6 +124,20 @@
 
         <!-- Centre column: the tossup -->
         <div class="tossup-area">
+            <!-- Phones: the panels live in bottom sheets opened from these chips -->
+            <div class="mobile-chips" role="toolbar" aria-label="Game panels">
+                {% if solo %}
+                <button type="button" class="chip chip-settings" data-bs-toggle="offcanvas" data-bs-target="#sheetGame">Settings</button>
+                {% else %}
+                <button type="button" class="chip chip-settings chip-code" data-bs-toggle="offcanvas" data-bs-target="#sheetGame">
+                    <span class="chip-value">{{ code }}</span>
+                    <span class="chip-count" data-chip="players">0</span>
+                </button>
+                {% endif %}
+                <button type="button" class="chip chip-difficulty" data-bs-toggle="offcanvas" data-bs-target="#sheetDifficulty">Difficulty <span class="chip-count" data-chip="difficulty">0</span></button>
+                <button type="button" class="chip chip-subjects" data-bs-toggle="offcanvas" data-bs-target="#sheetSubjects">Subjects <span class="chip-count" data-chip="subjects">0</span></button>
+                <button type="button" class="chip" data-bs-toggle="offcanvas" data-bs-target="#sheetHistory">History <span class="chip-count" data-chip="history">0</span></button>
+            </div>
             <div class="tossup-controls">
                 <div class="button-container">
                     <button id="nextTossup" class="next-tossup-button" title="Shortcut: N" disabled>Next</button>
@@ -253,6 +280,52 @@
                 </div>
             </div>
         </div>
+    </div>
+
+    {#
+      Bottom sheets for phones. mobile.js moves the settings panels and the
+      history lists into the [data-slot] bodies below 768px and back again
+      above it, so every panel exists exactly once.
+    #}
+    <div class="offcanvas offcanvas-bottom app-sheet" tabindex="-1" id="sheetGame" aria-labelledby="sheetGameLabel">
+        <div class="offcanvas-header">
+            <h5 class="offcanvas-title" id="sheetGameLabel">{% if solo %}Settings{% else %}Room {{ code }}{% endif %}</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body" data-slot="game"></div>
+    </div>
+    <div class="offcanvas offcanvas-bottom app-sheet" tabindex="-1" id="sheetDifficulty" aria-labelledby="sheetDifficultyLabel">
+        <div class="offcanvas-header">
+            <h5 class="offcanvas-title" id="sheetDifficultyLabel">Difficulty</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body">
+            <div class="sheet-tools">
+                <button type="button" class="host-only" data-select="difficulty" data-select-value="all">Select all</button>
+                <button type="button" class="host-only" data-select="difficulty" data-select-value="none">Clear</button>
+            </div>
+            <div data-slot="difficulty"></div>
+        </div>
+    </div>
+    <div class="offcanvas offcanvas-bottom app-sheet" tabindex="-1" id="sheetSubjects" aria-labelledby="sheetSubjectsLabel">
+        <div class="offcanvas-header">
+            <h5 class="offcanvas-title" id="sheetSubjectsLabel">Subjects</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body">
+            <div class="sheet-tools">
+                <button type="button" class="host-only" data-select="subject" data-select-value="all">Select all</button>
+                <button type="button" class="host-only" data-select="subject" data-select-value="none">Clear</button>
+            </div>
+            <div data-slot="subjects"></div>
+        </div>
+    </div>
+    <div class="offcanvas offcanvas-bottom app-sheet" tabindex="-1" id="sheetHistory" aria-labelledby="sheetHistoryLabel">
+        <div class="offcanvas-header">
+            <h5 class="offcanvas-title" id="sheetHistoryLabel">This session</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+        </div>
+        <div class="offcanvas-body" data-slot="history"></div>
     </div>
 {% endblock %}
 

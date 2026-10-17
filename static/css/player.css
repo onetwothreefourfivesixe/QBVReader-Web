@@ -1,3 +1,27 @@
+/* Background of the two settings columns on the reader page */
+:root {
+    --section-bg: #eceef1;
+}
+
+/* Phone-only controls: the chip row, the text-size row, and the −/+ beside
+   the speed slider. Shown by the phone block at the end of this file. */
+.mobile-chips,
+.setting-item.text-size-item,
+.step-button {
+    display: none;
+}
+
+.speed-row {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.speed-row input[type="range"] {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
 body {
     margin: 0;
     padding: 0;
@@ -1051,172 +1075,313 @@ input:checked+.slider:before {
     }
 }
 
-/* Mobile Responsive Styles */
+/* ==========================================================================
+   Phones and small tablets.
+
+   The desktop three-column grid above is left alone. Below 768px the page
+   becomes one scrolling column with the tossup first, the settings after
+   it, and the playback controls in a bar fixed to the bottom of the screen
+   so Buzz is always under the thumb however long the question gets.
+
+   The bar's height is fixed by --qbv-bar-h so the things that sit above it
+   (the timer pill, notifications, the page's bottom padding) can be placed
+   without measuring it.
+   ========================================================================== */
 @media screen and (max-width: 768px) {
-    body {
-        padding: 10px;
+    :root {
+        /* 8px pad + 26px score strip + 8px gap + 52px buttons + 8px pad */
+        --qbv-bar-h: 102px;
+        --qbv-safe-b: env(safe-area-inset-bottom, 0px);
+        --qbv-bar-total: calc(var(--qbv-bar-h) + var(--qbv-safe-b));
     }
 
-    .container {
-        flex-direction: column;
-        gap: 20px;
+    body {
+        padding: 0;
+        /* A flick at the top of the page must not reload mid-tossup */
+        overscroll-behavior-y: contain;
+    }
+
+    .main-container {
+        /* minmax(0, …): a wide child (the chip row) must not widen the column */
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.75rem;
+        height: auto;
+        max-height: none;
+        overflow: visible;
+        padding: 0.75rem 0.75rem calc(var(--qbv-bar-total) + 0.75rem);
+    }
+
+    /* The question comes first; both settings panels follow below it */
+    .tossup-area {
+        order: -1;
+        overflow: visible;
+        min-height: 0;
+        min-width: 0;
+        padding: 0;
     }
 
     .game-settings,
     .question-settings {
-        width: 100%;
-        max-height: 200px;
+        height: auto;
+        max-height: none;
+        overflow: visible;
+        padding: 0.5rem;
     }
 
-    .tossup-area {
-        width: 100%;
-        padding: 15px;
-    }
-
-    .tossup-controls {
-        flex-direction: column;
-        gap: 10px;
-    }
-
-    .row {
-        flex-direction: column;
-        align-items: stretch;
-        gap: 10px;
-    }
-
-    .score-display {
-        width: 100%;
-        justify-content: space-between;
-        margin-top: 10px;
-    }
-
-    .score-item {
-        flex: 1;
-        text-align: center;
-    }
-
-    .tossup-text-container {
-        padding: 15px;
-    }
-
-    .tossup-text {
-        font-size: 1rem;
-        line-height: 1.4;
-    }
-
-    .answer-input-container {
-        flex-direction: column;
-        gap: 10px;
-    }
-
-    .answer-input-container input {
-        width: 100%;
+    .settings-scroll {
+        overflow: visible;
+        padding-right: 0;
         margin-right: 0;
-    }
-
-    .answer-input-container button {
-        width: 100%;
     }
 
     .shortcut-box {
         display: none;
     }
 
-    .shortcut-box p {
-        font-size: 12px;
+    /* ---- The action bar ------------------------------------------------ */
+    .tossup-controls {
+        position: fixed;
+        left: 0;
+        right: 0;
+        /* --qbv-kb is the on-screen keyboard height where the browser does
+           not shrink the layout viewport for it (iOS); see mobile.js */
+        bottom: var(--qbv-kb, 0px);
+        z-index: 1020;
+        box-sizing: border-box;
+        padding: 0.5rem 0.75rem calc(0.5rem + var(--qbv-safe-b));
+        border: 0;
+        border-top: 1px solid rgba(0, 0, 0, 0.1);
+        border-radius: 0;
+        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12);
     }
 
-    /* Adjust button sizes for touch */
-    button {
-        padding: 8px 12px;
-        /* Reduce padding */
-        font-size: 14px;
-        /* Reduce font size */
+    /* The reading progress runs along the top edge of the bar */
+    .tossup-controls .progress-container {
+        position: absolute;
+        top: -1px;
+        left: 0;
+        right: 0;
+        height: 4px;
+        margin: 0;
+        border-radius: 0;
+        background-color: transparent;
     }
 
-    /* Update specific button styles */
-    .next-tossup-button,
-    .buzz-button,
-    .pause-button {
-        min-width: 100px;
-        /* Reduce minimum width */
-        padding: 8px 16px;
-        /* Adjust padding for these buttons */
-        font-size: 14px;
-        /* Adjust font size */
+    .tossup-controls .progress-bar {
+        border-radius: 0;
     }
 
-    .submit-button {
-        padding: 8px 16px;
-        /* Adjust padding */
-        font-size: 14px;
-        /* Adjust font size */
-    }
-
-    .reset-button,
-    .toggle-correct-button {
-        padding: 6px 12px;
-        /* Smaller padding for these buttons */
-        font-size: 13px;
-        /* Slightly smaller font size */
-    }
-
-    /* Make checkboxes and toggles easier to tap */
-    .checkbox-label {
-        padding: 8px 0.35rem;
-    }
-
-    /* Adjust progress bar for mobile */
-    .progress-container {
-        height: 8px;
-    }
-
-    /* Make timers more visible on mobile */
-    .buzz-timer,
-    .answer-timer {
-        font-size: 1.2rem;
-        padding: 5px 10px;
-    }
-
-    /* Adjust settings groups for mobile */
-    .settings-group {
-        padding: 0.4rem;
-    }
-
-    .setting-item {
-        padding: 0.55rem 0.65rem;
-    }
-
-    /* Make answer display more readable on mobile */
-    .answer {
-        font-size: 1.1rem;
-        padding: 10px;
-    }
-
-    /* New rule: Stack main container sections vertically */
-    .main-container {
-        grid-template-columns: 1fr;
-        height: auto;
-        max-height: none;
-        overflow-y: auto;
-    }
-}
-
-/* Additional styles for very small screens */
-@media screen and (max-width: 480px) {
-    .score-display {
-        flex-wrap: wrap;
+    .button-container {
         gap: 0.5rem;
     }
 
+    /* Scores (solo) or the tossup number (rooms): a 26px strip above the buttons */
+    .score-display,
+    .tossup-number {
+        order: -1;
+        flex: 0 0 100%;
+        width: 100%;
+        height: 26px;
+        margin: 0;
+    }
+
+    .score-display {
+        display: flex;
+        justify-content: space-between;
+        gap: 0.35rem;
+    }
+
     .score-item {
-        flex: 1 1 40%;
-        min-width: 100px;
+        flex: 1 1 0;
+        justify-content: center;
+        min-width: 0;
+        box-sizing: border-box;
+        height: 26px;
+        padding: 0 0.3rem;
+        font-size: 0.72rem;
+    }
+
+    .score-label {
+        font-size: 0.68rem;
+    }
+
+    .score-value {
+        min-width: 0;
+        font-size: 0.85rem;
+    }
+
+    .tossup-number {
+        line-height: 26px;
+        text-align: center;
+        margin-left: 0;
+    }
+
+    .next-tossup-button,
+    .pause-button {
+        flex: 0 0 auto;
+        min-width: 0;
+        height: 52px;
+        padding: 0 1rem;
+        font-size: 0.95rem;
+    }
+
+    .buzz-button {
+        flex: 1 1 auto;
+        min-width: 0;
+        height: 52px;
+        padding: 0 1rem;
+        font-size: 1.25rem;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+    }
+
+    /* ---- Answering: the bar becomes the answer row ----------------------- */
+    .answer-input-container {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: var(--qbv-kb, 0px);
+        z-index: 1021;
+        box-sizing: border-box;
+        /* Cover the action bar completely while this player is answering */
+        min-height: var(--qbv-bar-total);
+        flex-direction: row;
+        align-items: center;
+        gap: 0.5rem;
+        margin: 0;
+        padding: 0.6rem 0.75rem calc(0.6rem + var(--qbv-safe-b));
+        border: 0;
+        border-top: 1px solid rgba(0, 0, 0, 0.1);
+        border-radius: 0;
+        box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.12);
+    }
+
+    .answer-input-container input {
+        flex: 1 1 auto;
+        min-width: 0;
+        width: auto;
+        height: 48px;
+        /* 16px keeps iOS from zooming the page when the field is focused */
+        font-size: 1rem;
+    }
+
+    .answer-input-container button {
+        flex: 0 0 auto;
+        width: auto;
+        height: 48px;
+        padding: 0 1rem;
+    }
+
+    /* ---- Timer and notifications float just above the bar ---------------- */
+    .timer-display {
+        top: auto;
+        bottom: calc(var(--qbv-bar-total) + 10px + var(--qbv-kb, 0px));
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+        width: max-content;
+        max-width: calc(100% - 24px);
+        padding: 0.4rem 0.9rem;
+        border-radius: 999px;
+        box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+        z-index: 1030;
+    }
+
+    .buzz-timer,
+    .answer-timer {
+        font-size: 1rem;
+        padding: 0;
+    }
+
+    .timer-label {
+        margin-right: 0.4rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+    }
+
+    .timer-value {
+        font-size: 1.15rem;
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* ---- The question is the screen -------------------------------------- */
+    .status-banner {
+        margin: 0 0 0.6rem;
+    }
+
+    .enable-audio-button {
+        width: 100%;
+        height: 52px;
+        margin: 0 0 0.6rem;
+        font-size: 1.05rem;
+    }
+
+    .tossup-text-container {
+        margin: 0 0 0.75rem;
+        padding: 0.9rem 0.85rem;
+    }
+
+    .tossup-text {
+        /* --qbv-text-scale is the A− / A+ preference, set by mobile.js */
+        font-size: calc(clamp(1.15rem, 4.6vw, 1.45rem) * var(--qbv-text-scale, 1));
+        line-height: 1.55;
+    }
+
+    /* Reserve room so the card does not grow word by word as the text arrives */
+    .text-display {
+        min-height: 40vh;
+        min-height: 40dvh;
+    }
+
+    .answer {
+        font-size: 1.15rem;
+    }
+
+    .tossup-history {
+        margin: 0.75rem 0 0;
+    }
+
+    /* ---- Settings: 44px rows ----------------------------------------------- */
+    .setting-item {
+        min-height: 44px;
+        padding: 0.35rem 0.65rem;
+    }
+
+    .setting-label {
+        font-size: 1rem;
+    }
+
+    .checkbox-label {
+        min-height: 44px;
+        padding: 0.4rem 0.5rem;
+        font-size: 1rem;
+    }
+
+    .checkbox-label input[type="checkbox"] {
+        width: 20px;
+        height: 20px;
+    }
+
+    .reset-button {
+        min-height: 44px;
+        font-size: 0.95rem;
+    }
+
+    .clear-history-button {
+        min-height: 44px;
+        font-size: 0.9rem;
+    }
+
+    .progress-container {
+        height: 8px;
     }
 }
 
 /* Prevent text selection on buttons for better mobile experience */
 button {
+    /* No double-tap-to-zoom delay, so a buzz lands on the first tap */
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
     -webkit-touch-callout: none;
     -webkit-user-select: none;
     -khtml-user-select: none;
@@ -1375,4 +1540,369 @@ body {
 
 .notification.hidden {
     display: none;
+}
+
+/* Phone overrides for rules declared above this point; they have to come
+   last so they win on equal specificity. The rest of the phone layout is in
+   the media block further up. */
+@media screen and (max-width: 768px) {
+    /* The document scrolls as a whole; nothing scrolls inside it */
+    html,
+    body {
+        height: auto;
+        min-height: 100%;
+    }
+
+    /* Notifications float above the action bar, full width, so long
+       voice results are never cut off */
+    .notification-container {
+        top: auto;
+        left: 12px;
+        right: 12px;
+        bottom: calc(var(--qbv-bar-total) + 60px + var(--qbv-kb, 0px));
+        z-index: 1040;
+    }
+
+    .notification {
+        padding: 0.75rem 1rem;
+        font-size: 0.95rem;
+        text-align: center;
+        transform: translateY(12px);
+    }
+
+    .notification.show {
+        transform: none;
+    }
+}
+
+/* ==========================================================================
+   Phones: the chip row and the bottom sheets (see mobile.js)
+   ========================================================================== */
+@media screen and (max-width: 768px) {
+    /* Once the panels have moved into the sheets their columns are empty */
+    .sheets-active .game-settings,
+    .sheets-active .question-settings {
+        display: none;
+    }
+
+    /* ---- Chips ------------------------------------------------------------ */
+    .mobile-chips {
+        display: flex;
+        gap: 0.4rem;
+        margin: 0 -0.75rem 0.6rem;
+        padding: 0 0.75rem;
+        overflow-x: auto;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+
+    /* A fade on the right edge says there is more to scroll to (mobile.js
+       sets the classes) */
+    .mobile-chips.chips-overflow:not(.chips-at-end) {
+        -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+        mask-image: linear-gradient(to right, #000 calc(100% - 40px), transparent);
+    }
+
+    .mobile-chips::-webkit-scrollbar {
+        display: none;
+    }
+
+    .chip {
+        flex: 0 0 auto;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        min-height: 40px;
+        padding: 0 0.75rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        white-space: nowrap;
+        color: #333;
+        background-color: #fff;
+        border: 1px solid rgba(0, 0, 0, 0.12);
+        border-radius: 999px;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    .chip:hover,
+    .chip:active {
+        color: #333;
+        background-color: #f3f4f6;
+    }
+
+    .chip:focus-visible {
+        outline: 2px solid #38b7ff;
+        outline-offset: 2px;
+    }
+
+    .chip-count {
+        min-width: 1.3rem;
+        padding: 0.05rem 0.4rem;
+        font-size: 0.72rem;
+        text-align: center;
+        color: #555;
+        background-color: rgba(0, 0, 0, 0.07);
+        border-radius: 999px;
+    }
+
+    /* An empty filter means no questions can be fetched */
+    .chip-empty .chip-count {
+        color: #c9302c;
+        background-color: #fdecea;
+    }
+
+    .chip-code .chip-value {
+        font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+        letter-spacing: 0.12em;
+    }
+
+    /* Each sheet has a colour: yellow for settings (and the room chip,
+       which opens the same sheet), the brand blue for difficulty, the
+       app's green for subjects. History stays neutral. */
+    .chip-settings {
+        color: #3b2f00;
+        background-color: #ffc107;
+        border-color: #e5ad06;
+    }
+
+    .chip-settings:hover,
+    .chip-settings:active {
+        color: #3b2f00;
+        background-color: #f5b800;
+    }
+
+    .chip-difficulty {
+        color: var(--qbv-blue-ink, #0b2a3a);
+        background-color: var(--qbv-blue, #38b7ff);
+        border-color: var(--qbv-blue-dark, #1ea6f5);
+    }
+
+    .chip-difficulty:hover,
+    .chip-difficulty:active {
+        color: var(--qbv-blue-ink, #0b2a3a);
+        background-color: var(--qbv-blue-dark, #1ea6f5);
+    }
+
+    .chip-subjects {
+        color: #fff;
+        background-color: #4CAF50;
+        border-color: #419644;
+    }
+
+    .chip-subjects:hover,
+    .chip-subjects:active {
+        color: #fff;
+        background-color: #45a049;
+    }
+
+    /* On a coloured chip the count sits in a darker pill of the same hue */
+    .chip-settings .chip-count,
+    .chip-difficulty .chip-count,
+    .chip-subjects .chip-count {
+        color: inherit;
+        background-color: rgba(0, 0, 0, 0.14);
+    }
+
+    .chip-settings.chip-empty .chip-count,
+    .chip-difficulty.chip-empty .chip-count,
+    .chip-subjects.chip-empty .chip-count {
+        color: #c9302c;
+        background-color: #fff;
+    }
+
+    /* ---- Sheets ----------------------------------------------------------- */
+    /* Bootstrap's own .offcanvas.offcanvas-bottom rule fixes the height at
+       30vh, so this selector has to outrank it. A sheet takes at least 60%
+       of the screen and grows with its content up to 85%; beyond that the
+       body scrolls. */
+    .offcanvas.offcanvas-bottom.app-sheet {
+        height: auto;
+        min-height: 60vh;
+        min-height: 60dvh;
+        max-height: 85vh;
+        max-height: 85dvh;
+        border-radius: 16px 16px 0 0;
+    }
+
+    .app-sheet .offcanvas-header {
+        padding: 0.9rem 1rem 0.5rem;
+    }
+
+    .app-sheet .offcanvas-title {
+        font-size: 1.05rem;
+        font-weight: 700;
+    }
+
+    .app-sheet .offcanvas-body {
+        padding: 0.25rem 1rem calc(1rem + var(--qbv-safe-b));
+    }
+
+    /* The sheet is the card now, so the panels lose their own frames */
+    .app-sheet .settings-group,
+    .app-sheet .input-group,
+    .app-sheet .tossup-history {
+        margin: 0 0 0.75rem;
+        padding: 0;
+        border: 0;
+        box-shadow: none;
+    }
+
+    .app-sheet .settings-group h3,
+    .app-sheet .setting-item,
+    .app-sheet .host-only-note {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .app-sheet .settings-group h3:first-child {
+        display: none;
+    }
+
+    /* A filter sheet shows its options outright; no header to open first */
+    .app-sheet .input-group>.collapsible-header {
+        display: none;
+    }
+
+    .app-sheet .input-group>.collapsible-content,
+    .app-sheet .input-group>.collapsible-content.collapsed {
+        grid-template-rows: 1fr;
+        opacity: 1;
+        visibility: visible;
+    }
+
+    .sheet-tools {
+        display: flex;
+        gap: 0.5rem;
+        padding: 0.25rem 0 0.6rem;
+    }
+
+    .sheet-tools button {
+        flex: 1 1 0;
+        min-height: 40px;
+        padding: 0 0.75rem;
+        font-size: 0.9rem;
+        font-weight: 600;
+        color: #1a7db5;
+        background-color: #fff;
+        border: 1px solid rgba(26, 125, 181, 0.4);
+        border-radius: 10px;
+    }
+
+    .sheet-tools button:hover {
+        color: #1a7db5;
+        background-color: #eaf5fc;
+    }
+
+    .sheet-tools button:disabled {
+        opacity: 0.5;
+    }
+
+    /* ---- Options as pills ------------------------------------------------- */
+    .app-sheet .checkbox-group {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+        padding: 0;
+    }
+
+    .app-sheet .checkbox-label {
+        position: relative;
+        justify-content: center;
+        min-height: 46px;
+        padding: 0.4rem 0.6rem;
+        font-size: 0.9rem;
+        font-weight: 600;
+        line-height: 1.2;
+        text-align: center;
+        color: #333;
+        background-color: #fff;
+        border: 1px solid rgba(0, 0, 0, 0.15);
+        border-radius: 12px;
+        transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    .app-sheet .checkbox-label input[type="checkbox"] {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .app-sheet .checkbox-label:has(input:checked) {
+        color: #fff;
+        background-color: #38b7ff;
+        border-color: #38b7ff;
+    }
+
+    .app-sheet .checkbox-label:has(input:disabled) {
+        opacity: 0.55;
+    }
+
+    .app-sheet .checkbox-label:has(input:focus-visible) {
+        outline: 2px solid #1a7db5;
+        outline-offset: 2px;
+    }
+
+    /* ---- Steppers: text size and reading speed ----------------------------- */
+    .setting-item.text-size-item {
+        display: flex;
+        justify-content: space-between;
+    }
+
+    .text-size-buttons {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+
+    .text-size-value {
+        min-width: 3rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        text-align: center;
+        color: #1a7db5;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .step-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex: 0 0 auto;
+        width: 44px;
+        height: 40px;
+        padding: 0;
+        font-size: 1.1rem;
+        font-weight: 600;
+        line-height: 1;
+        color: #333;
+        background-color: #fff;
+        border: 1px solid rgba(0, 0, 0, 0.15);
+        border-radius: 10px;
+    }
+
+    .step-button:hover {
+        color: #333;
+        background-color: #f3f4f6;
+    }
+
+    .step-button:disabled {
+        opacity: 0.4;
+    }
+
+    .speed-row {
+        gap: 0.5rem;
+    }
+
+    /* The history lists keep their own section headers inside the sheet */
+    .app-sheet .tossup-history>.collapsible-header {
+        padding-left: 0;
+        padding-right: 0;
+    }
+
+    .app-sheet .history-panel {
+        padding-left: 0;
+        padding-right: 0;
+    }
 }

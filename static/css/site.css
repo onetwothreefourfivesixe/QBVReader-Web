@@ -103,3 +103,22 @@ body.page-app {
     border-color: var(--qbv-blue-dark);
     color: #fff;
 }
+
+/* Footer links are white like the text around them */
+.site-footer a {
+    color: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+
+.site-footer a:hover {
+    color: var(--qbv-blue);
+}
+
+/* The reader page on a phone: every pixel of height goes to the question */
+@media screen and (max-width: 768px) {
+    body.page-app .site-navbar {
+        padding-top: 0.25rem;
+        padding-bottom: 0.25rem;
+    }
+}

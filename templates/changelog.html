@@ -1,11 +1,92 @@
 {% extends 'base.html' %}
-{% from 'components/macros.html' import page_title, version_card %}
+{% from 'components/macros.html' import page_title, release_card, version_card %}
 
 {% block title %}QBVReader Changelog{% endblock %}
 
 {% block content %}
 <div class="container site-page">
-    {{ page_title('Changelog') }}
+    {% call page_title('Changelog') %}
+    QBVReader comes as this web app and as a Discord bot, and each has its own history.
+    {% endcall %}
+
+    {# Two tabs; the URL hash (#web, #bot) opens one directly and is kept in step #}
+    <ul class="nav nav-tabs site-tabs" id="changelogTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" id="tab-web" data-bs-toggle="tab" data-bs-target="#web" type="button"
+                role="tab" aria-controls="web" aria-selected="true">Web app</button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-bot" data-bs-toggle="tab" data-bs-target="#bot" type="button"
+                role="tab" aria-controls="bot" aria-selected="false">Discord bot</button>
+        </li>
+    </ul>
+
+    <div class="tab-content site-tab-content">
+    <div class="tab-pane fade show active" id="web" role="tabpanel" aria-labelledby="tab-web" tabindex="0">
+    {% call release_card('Mobile revamp', 'October 16th, 2026') %}
+    <li>Rebuilt the reader for phones: the Buzz, Next and Pause buttons sit in a bar fixed to the bottom of the
+        screen, with the reading progress along its edge, so Buzz is always under your thumb</li>
+    <li>Larger tossup text on phones, with an adjustable text size in the settings</li>
+    <li>Settings, difficulty, subjects and history open as bottom sheets from a row of chips above the
+        question, with Select all and Clear buttons and −/+ steppers for the reading speed</li>
+    <li>The page follows the words as they are read, the answer box opens as soon as you buzz, and the bars
+        stay above the on-screen keyboard</li>
+    <li>QBVReader can be added to a phone's home screen as an app</li>
+    <li>Added a way to support the project on the home page</li>
+    <li>Changed stylesheets and scripts now reach your browser straight away instead of after a cache delay</li>
+    {% endcall %}
+
+    {% call release_card('Multiplayer rooms and voice answers', 'September 22nd, 2026') %}
+    <li>Added multiplayer: open a room, share its four-letter code, and everyone hears the same tossup at the
+        same time with the first buzz winning</li>
+    <li>The host controls Next, Pause and the question settings; a live feed lists every buzz and answer, and the
+        player list tracks powers, tens and negs</li>
+    <li>Added voice answers: after a buzz, say your answer instead of typing it</li>
+    <li>Solo play now runs on the same engine as rooms, with the server keeping time and score</li>
+    <li>Added the About page and reorganised the site's pages</li>
+    {% endcall %}
+
+    {% call release_card('UI overhaul', 'August 2nd, 2026') %}
+    <li>Added a history of the tossups read this session, each with its text, answer line, your answer and
+        replayable audio</li>
+    <li>Settings and filters are collapsible cards, and the reader remembers your settings and score between
+        visits</li>
+    <li>Refreshed the look of the reader page</li>
+    {% endcall %}
+
+    {% call release_card('Timeout fix', 'June 30th, 2026') %}
+    <li>Fixed a bug where a tossup was skipped automatically when the question timed out</li>
+    {% endcall %}
+
+    {% call release_card('Buzzing fix', 'April 21st, 2026') %}
+    <li>Fixed an error when buzzing</li>
+    {% endcall %}
+
+    {% call release_card('API fixes', 'January 20th, 2026') %}
+    <li>Fixed the calls to the QBReader API and reworked how tossups are generated</li>
+    <li>Added the demo video to the home page and updated the privacy statement</li>
+    {% endcall %}
+
+    {% call release_card('Site pages', 'August 26th, 2025') %}
+    <li>Added the Install, Changelog, Privacy Policy and Terms of Service pages</li>
+    <li>Fixed the layout on phones</li>
+    {% endcall %}
+
+    {% call release_card('Mobile and layout updates', 'June 3rd to July 8th, 2025') %}
+    <li>Made the difficulty and subject lists collapsible</li>
+    <li>Adjusted button sizes and the layout for phones</li>
+    <li>Fixed the Science category value</li>
+    {% endcall %}
+
+    {% call release_card('First release', 'April 11th to 28th, 2025') %}
+    <li>Reads tossups aloud at a chosen speed, shows the text as it is read, and checks typed answers against
+        the answer line with powers, tens and negs</li>
+    <li>Filters by difficulty and subject, optional re-buzzing, and the choice to hide the tossup text</li>
+    <li>Built the page layout and moved the project to Bootstrap</li>
+    {% endcall %}
+    </div>
+
+    <div class="tab-pane fade" id="bot" role="tabpanel" aria-labelledby="tab-bot" tabindex="0">
 
     {% call version_card('1.7.6', 'July 10th, 2026') %}
     <li>Re-enabled voice answers after fixing a bug related to overwriting user answers mid-interpretation</li>
@@ -129,5 +210,23 @@
     <li>All command-based, including buzzes and answers.</li>
     <li>Starting games require categories and difficulties to be written into the command.</li>
     {% endcall %}
+    </div>
+    </div>
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    (() => {
+        const tabs = document.querySelectorAll('#changelogTabs [data-bs-toggle="tab"]');
+        const byHash = { '#web': 'tab-web', '#bot': 'tab-bot' };
+        const wanted = byHash[location.hash];
+        if (wanted) bootstrap.Tab.getOrCreateInstance(document.getElementById(wanted)).show();
+        for (const tab of tabs) {
+            tab.addEventListener('shown.bs.tab', () => {
+                history.replaceState(null, '', tab.dataset.bsTarget);
+            });
+        }
+    })();
+</script>
 {% endblock %}

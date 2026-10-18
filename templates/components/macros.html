@@ -20,17 +20,22 @@
 {% if caller %}<p class="site-page-intro text-center">{{ caller() }}</p>{% endif %}
 {% endmacro %}
 
-{# One release on the changelog; the call body is the list items. #}
-{% macro version_card(version, released) %}
+{# One release on the changelog, with any heading; the call body is the list items. #}
+{% macro release_card(title, released) %}
 <div class="card site-card mb-4">
     <div class="card-body">
-        <h5 class="card-title">Version {{ version }}</h5>
+        <h5 class="card-title">{{ title }}</h5>
         <h6 class="card-subtitle mb-2 text-muted">Released on {{ released }}</h6>
         <ul class="mb-0">
             {{ caller() }}
         </ul>
     </div>
 </div>
+{% endmacro %}
+
+{# A numbered release, "Version 1.7.6"; the call body is the list items. #}
+{% macro version_card(version, released) %}
+{% call release_card('Version ' ~ version, released) %}{{ caller() }}{% endcall %}
 {% endmacro %}
 
 {# A numbered clause on the policy pages; the call body is the paragraph. #}

@@ -3,8 +3,45 @@
 {% set active = 'landing' %}
 
 {% block content %}
+{# A slim, dismissable ask under the navbar. Hidden for 30 days once closed. #}
+<div id="supportBanner" class="support-banner" role="region" aria-label="Support QBVReader" hidden>
+    <div class="support-banner-inner">
+        <p class="support-banner-text">
+            <strong>QBVReader is free.</strong> If it helps your practice, support the project via donations. All money
+            will go towards hosting and maintaining QBVReader as a free service.
+        </p>
+        {# A plain link in the site's own button style; the Buy Me a Coffee widget script was too bulky for this bar #}
+        <a class="support-button" href="https://buymeacoffee.com/qbvreader" target="_blank" rel="noopener noreferrer">
+            <svg class="support-button-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path
+                    d="M4 8h13a3 3 0 0 1 0 6h-1.2A6 6 0 0 1 10 19H9a6 6 0 0 1-6-6V9a1 1 0 0 1 1-1Zm12 2v2h1a1 1 0 0 0 0-2h-1Z"
+                    fill="currentColor" />
+                <path d="M7 3.5c0 1 1 1.2 1 2.2S7 7 7 7M10 3.5c0 1 1 1.2 1 2.2S10 7 10 7" stroke="currentColor"
+                    stroke-width="1.4" stroke-linecap="round" fill="none" />
+            </svg>
+            Buy me a coffee
+        </a>
+        <button type="button" class="support-banner-close" aria-label="Hide this message">&times;</button>
+    </div>
+</div>
+<script>
+    (() => {
+        const KEY = 'qbv-support-banner-hidden-until';
+        const banner = document.getElementById('supportBanner');
+        let hiddenUntil = 0;
+        try { hiddenUntil = Number(localStorage.getItem(KEY)) || 0; } catch (e) { /* no storage */ }
+        if (hiddenUntil > Date.now()) return;
+        banner.hidden = false;
+        banner.querySelector('.support-banner-close').addEventListener('click', () => {
+            banner.hidden = true;
+            try { localStorage.setItem(KEY, String(Date.now() + 30 * 24 * 60 * 60 * 1000)); } catch (e) { /* no storage */ }
+        });
+    })();
+</script>
+
 {% call hero('Welcome to QBVReader!',
-             'Improve your Quizbowl skills with this audio powered practice app. Play and compete with your teammates in the same sessions in a Discord server.') %}
+'Improve your Quizbowl skills with this audio powered practice app. Play and compete with your teammates in the same
+sessions in a Discord server.') %}
 <a class="btn btn-light btn-lg" href="{{ url_for('play') }}">Play solo</a>
 <a class="btn btn-outline-light btn-lg" href="{{ url_for('multiplayer') }}">Play with friends</a>
 {% endcall %}
@@ -34,19 +71,6 @@
             <iframe src="https://www.youtube.com/embed/ITIKUy8cbJs" width="100%" height="100%" frameborder="0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowfullscreen></iframe>
-        </div>
-    </div>
-</section>
-
-<section id="support" class="py-5">
-    <div class="container text-center">
-        <h2 class="mb-3">Support QBVReader</h2>
-        <p class="site-page-intro">
-            QBVReader is free to use, and will stay that way. The voices that read every tossup cost real money,
-            though, so if the app has helped your practice, a coffee helps keep it free for everyone.
-        </p>
-        <div class="d-flex justify-content-center">
-            <script type="text/javascript" src="https://cdnjs.buymeacoffee.com/1.0.0/button.prod.min.js" data-name="bmc-button" data-slug="qbvreader" data-color="#5F7FFF" data-emoji=""  data-font="Lato" data-text="Buy me a coffee" data-outline-color="#000000" data-font-color="#ffffff" data-coffee-color="#FFDD00" ></script>
         </div>
     </div>
 </section>

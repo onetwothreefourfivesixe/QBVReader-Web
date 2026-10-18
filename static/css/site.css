@@ -90,6 +90,25 @@ body.page-app {
     margin-bottom: 0.5rem;
 }
 
+/* Tabs on the changelog */
+.site-tabs {
+    margin-bottom: 1.5rem;
+}
+
+.site-tabs .nav-link {
+    color: #555;
+    font-weight: 500;
+}
+
+.site-tabs .nav-link:hover {
+    color: #212529;
+}
+
+.site-tabs .nav-link.active {
+    color: #212529;
+    font-weight: 600;
+}
+
 /* Buttons in the brand colour */
 .btn-qbv {
     background-color: var(--qbv-blue);
@@ -102,6 +121,103 @@ body.page-app {
     background-color: var(--qbv-blue-dark);
     border-color: var(--qbv-blue-dark);
     color: #fff;
+}
+
+/* Support banner on the home page: one line under the navbar, closeable */
+.support-banner {
+    color: #3b2f00;
+    background-color: #fff6d6;
+    border-bottom: 1px solid #f1dc9a;
+}
+
+.support-banner[hidden] {
+    display: none;
+}
+
+/* Text and button sit centred as a pair; the close control is pinned to the
+   right edge so it does not pull them off centre. The side padding is
+   symmetric for that reason. */
+.support-banner-inner {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem 1rem;
+    padding: 0.5rem 3rem;
+}
+
+.support-banner-text {
+    flex: 0 1 auto;
+    margin: 0;
+    font-size: 0.95rem;
+    line-height: 1.4;
+    text-align: center;
+}
+
+/* The ask itself: the site's button shape, in the brand colour */
+.support-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex: 0 0 auto;
+    height: 36px;
+    padding: 0 0.9rem;
+    font-size: 0.9rem;
+    font-weight: 600;
+    line-height: 1;
+    white-space: nowrap;
+    color: #fff;
+    background-color: var(--qbv-blue);
+    border: 1px solid var(--qbv-blue-dark);
+    border-radius: 8px;
+    text-decoration: none;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    transition: background-color 150ms ease;
+}
+
+.support-button:hover,
+.support-button:focus-visible {
+    color: #fff;
+    background-color: var(--qbv-blue-dark);
+    text-decoration: none;
+}
+
+.support-button:focus-visible {
+    outline: 2px solid var(--qbv-blue-ink);
+    outline-offset: 2px;
+}
+
+.support-button-icon {
+    width: 18px;
+    height: 18px;
+    color: #ffdd00;
+}
+
+.support-banner-close {
+    position: absolute;
+    top: 50%;
+    right: 0.5rem;
+    transform: translateY(-50%);
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    font-size: 1.6rem;
+    line-height: 1;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: 50%;
+    cursor: pointer;
+}
+
+.support-banner-close:hover {
+    background-color: rgba(0, 0, 0, 0.06);
+}
+
+.support-banner-close:focus-visible {
+    outline: 2px solid var(--qbv-blue);
+    outline-offset: 2px;
 }
 
 /* Footer links are white like the text around them */
@@ -117,6 +233,10 @@ body.page-app {
 
 /* The reader page on a phone: every pixel of height goes to the question */
 @media screen and (max-width: 768px) {
+    .support-banner-inner {
+        padding-left: 1rem;
+    }
+
     body.page-app .site-navbar {
         padding-top: 0.25rem;
         padding-bottom: 0.25rem;

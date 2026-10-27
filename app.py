@@ -457,4 +457,5 @@ async def room_socket(code):
 if __name__ == '__main__':
     port = int(os.getenv('PORT', 5000))
     host = os.getenv('HOST', '0.0.0.0')
+    # logging.getLogger('asyncio').setLevel(logging.ERROR)
     app.run(host=host, port=port, debug=True)

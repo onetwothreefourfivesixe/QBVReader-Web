@@ -1,12 +1,12 @@
 {% extends 'base.html' %}
-{% from 'components/macros.html' import page_title, release_card, version_card %}
+{% from 'components/macros.html' import page_title, version_card %}
 
 {% block title %}QBVReader Changelog{% endblock %}
 
 {% block content %}
 <div class="container site-page">
     {% call page_title('Changelog') %}
-    QBVReader comes as this web app and as a Discord bot, and each has its own history.
+    QBVReader comes as this web app and as a Discord bot. Check out the history of changes to both!
     {% endcall %}
 
     {# Two tabs; the URL hash (#web, #bot) opens one directly and is kept in step #}
@@ -16,201 +16,214 @@
                 role="tab" aria-controls="web" aria-selected="true">Web app</button>
         </li>
         <li class="nav-item" role="presentation">
-            <button class="nav-link" id="tab-bot" data-bs-toggle="tab" data-bs-target="#bot" type="button"
-                role="tab" aria-controls="bot" aria-selected="false">Discord bot</button>
+            <button class="nav-link" id="tab-bot" data-bs-toggle="tab" data-bs-target="#bot" type="button" role="tab"
+                aria-controls="bot" aria-selected="false">Discord bot</button>
         </li>
     </ul>
 
     <div class="tab-content site-tab-content">
-    <div class="tab-pane fade show active" id="web" role="tabpanel" aria-labelledby="tab-web" tabindex="0">
-    {% call release_card('Mobile revamp', 'October 16th, 2026') %}
-    <li>Rebuilt the reader for phones: the Buzz, Next and Pause buttons sit in a bar fixed to the bottom of the
-        screen, with the reading progress along its edge, so Buzz is always under your thumb</li>
-    <li>Larger tossup text on phones, with an adjustable text size in the settings</li>
-    <li>Settings, difficulty, subjects and history open as bottom sheets from a row of chips above the
-        question, with Select all and Clear buttons and −/+ steppers for the reading speed</li>
-    <li>The page follows the words as they are read, the answer box opens as soon as you buzz, and the bars
-        stay above the on-screen keyboard</li>
-    <li>QBVReader can be added to a phone's home screen as an app</li>
-    <li>Added a way to support the project on the home page</li>
-    <li>Changed stylesheets and scripts now reach your browser straight away instead of after a cache delay</li>
-    {% endcall %}
+        <div class="tab-pane fade show active" id="web" role="tabpanel" aria-labelledby="tab-web" tabindex="0">
+            {% call version_card('2.1.0', 'October 16th, 2026') %}
+            <li>Rebuilt the reader UI for mobile devices: the control buttons (Buzz, Pause, Next) bar fixed to the
+                bottom of the screen, with
+                the reading progress along its edge, to account for increasing height of tossup text block
+                <ul>
+                    <li>Larger tossup text on phones, with an adjustable text size in the settings</li>
+                    <li>Settings, difficulty, subjects and history open as bottom sheets from a row of chips above the
+                        question,
+                        with Select all and Clear buttons and −/+ steppers for the reading speed</li>
+                    <li>The page follows the words as they are read, the answer box opens as soon as you buzz, and the
+                        bars stay
+                        above the on-screen keyboard</li>
+                </ul>
+            </li>
+            <li>QBVReader can be added to a phone's home screen as an app</li>
+            <li>Added a way to support the project on the home page</li>
+            <li>Changed stylesheets and scripts now reach the browser straight away instead of after a cache delay</li>
+            {% endcall %}
 
-    {% call release_card('Multiplayer rooms and voice answers', 'September 22nd, 2026') %}
-    <li>Added multiplayer: open a room, share its four-letter code, and everyone hears the same tossup at the
-        same time with the first buzz winning</li>
-    <li>The host controls Next, Pause and the question settings; a live feed lists every buzz and answer, and the
-        player list tracks powers, tens and negs</li>
-    <li>Added voice answers: after a buzz, say your answer instead of typing it</li>
-    <li>Solo play now runs on the same engine as rooms, with the server keeping time and score</li>
-    <li>Added the About page and reorganised the site's pages</li>
-    {% endcall %}
+            {% call version_card('2.0.0', 'September 22nd, 2026') %}
+            <li>Added multiplayer rooms: share a four-letter code and everyone hears the same tossup at the same time,
+                with the first buzz winning</li>
+            <li>The host controls Next, Pause and the question settings; a live feed lists every buzz and answer, and
+                the
+                player list tracks powers, tens and negs</li>
+            <li>Added voice answers: after a buzz, say your answer instead of typing it (all data is deleted at the end
+                of the session)</li>
+            <li>Solo play now runs on the same engine as rooms, with the server keeping time and score</li>
+            <li>Added the About page and reorganised the site's pages</li>
+            {% endcall %}
 
-    {% call release_card('UI overhaul', 'August 2nd, 2026') %}
-    <li>Added a history of the tossups read this session, each with its text, answer line, your answer and
-        replayable audio</li>
-    <li>Settings and filters are collapsible cards, and the reader remembers your settings and score between
-        visits</li>
-    <li>Refreshed the look of the reader page</li>
-    {% endcall %}
+            {% call version_card('1.3.0', 'August 2nd, 2026') %}
+            <li>Added a history of the tossups read this session, each with its text, answer line, your answer and
+                replayable audio</li>
+            <li>Settings and filters are now collapsible cards</li>
+            <!-- <li>The reader remembers settings and score between visits</li> -->
+            <li>Refreshed the look of the reader page with a cleaner and more consistent UI design</li>
+            {% endcall %}
 
-    {% call release_card('Timeout fix', 'June 30th, 2026') %}
-    <li>Fixed a bug where a tossup was skipped automatically when the question timed out</li>
-    {% endcall %}
+            {% call version_card('1.2.2', 'June 30th, 2026') %}
+            <li>Fixed a bug where tossups were skipped automatically when the question timed out without a buzz being
+                triggered</li>
+            {% endcall %}
 
-    {% call release_card('Buzzing fix', 'April 21st, 2026') %}
-    <li>Fixed an error when buzzing</li>
-    {% endcall %}
+            {% call version_card('1.2.0', 'January 20th, 2026') %}
+            <li>Fixed the calls to the QBReader API and reworked how tossups are generated</li>
+            <li>Added the demo video to the home page</li>
+            <li>Updated the privacy statement to account for voice answer feature</li>
+            {% endcall %}
 
-    {% call release_card('API fixes', 'January 20th, 2026') %}
-    <li>Fixed the calls to the QBReader API and reworked how tossups are generated</li>
-    <li>Added the demo video to the home page and updated the privacy statement</li>
-    {% endcall %}
+            {% call version_card('1.1.1', 'August 26th, 2025') %}
+            <li>Added the Install, Changelog, Privacy Policy and Terms of Service pages</li>
+            <li>Adjusted mobile view of information pages</li>
+            {% endcall %}
 
-    {% call release_card('Site pages', 'August 26th, 2025') %}
-    <li>Added the Install, Changelog, Privacy Policy and Terms of Service pages</li>
-    <li>Fixed the layout on phones</li>
-    {% endcall %}
+            {% call version_card('1.1.0', 'July 8th, 2025') %}
+            <li>Made the difficulty and subject lists on the Reader UI collapsible</li>
+            <li>Adjusted button sizes and the layout for mobile devices</li>
+            <li>Fixed the Science category value to comply with QBReader's API</li>
+            {% endcall %}
 
-    {% call release_card('Mobile and layout updates', 'June 3rd to July 8th, 2025') %}
-    <li>Made the difficulty and subject lists collapsible</li>
-    <li>Adjusted button sizes and the layout for phones</li>
-    <li>Fixed the Science category value</li>
-    {% endcall %}
+            {% call version_card('1.0.0', 'April 28th, 2025') %}
+            <li>Reads tossups aloud at a chosen speed and shows the text as it is read</li>
+            <li>Checks typed answers against the answer line and scores powers, tens and negs</li>
+            <li>Filters by difficulty and subject, optional re-buzzing, and the choice to hide the tossup text</li>
+            {% endcall %}
+        </div>
 
-    {% call release_card('First release', 'April 11th to 28th, 2025') %}
-    <li>Reads tossups aloud at a chosen speed, shows the text as it is read, and checks typed answers against
-        the answer line with powers, tens and negs</li>
-    <li>Filters by difficulty and subject, optional re-buzzing, and the choice to hide the tossup text</li>
-    <li>Built the page layout and moved the project to Bootstrap</li>
-    {% endcall %}
-    </div>
+        <div class="tab-pane fade" id="bot" role="tabpanel" aria-labelledby="tab-bot" tabindex="0">
 
-    <div class="tab-pane fade" id="bot" role="tabpanel" aria-labelledby="tab-bot" tabindex="0">
+            {% call version_card('1.7.7', 'September 9th, 2026') %}
+            <li>Expanded and updated available sets to be selected for the scrimmage game mode</li>
+            <li>Fixed bug where certain misinputs of custom subject distributions for games would be parsed incorrectly
+                and not applied</li>
+            {% endcall %}
 
-    {% call version_card('1.7.6', 'July 10th, 2026') %}
-    <li>Re-enabled voice answers after fixing a bug related to overwriting user answers mid-interpretation</li>
-    <li>Allowed for non-audio game sessions (i.e., joining a voice chat isn't necessary)</li>
-    <li>Fixed bug where changing the settings automatically disables tossup text during the tossup</li>
-    <li>Unrelated to the bot, but the web version's breaking bug where tossups are automatically bypassed if a
-        tossup times out is fixed</li>
-    {% endcall %}
+            {% call version_card('1.7.6', 'July 10th, 2026') %}
+            <li>Re-enabled voice answers after fixing a bug related to overwriting user answers mid-interpretation</li>
+            <li>Allowed for non-audio game sessions (i.e., joining a voice chat isn't necessary)</li>
+            <li>Fixed bug where changing the settings automatically disables tossup text during the tossup</li>
+            <li>Unrelated to the bot, but the web version's breaking bug where tossups are automatically bypassed if a
+                tossup times out is fixed</li>
+            {% endcall %}
 
-    {% call version_card('1.7.4', 'May 14th, 2026') %}
-    <li>Added a five-minute inactivity timeout for all game types</li>
-    <li>Updated available sets for scrimmage game mode</li>
-    <li>Separated text data into separate non-code files</li>
-    <li>Re-enabled voice audio after patch-fix was implemented</li>
-    {% endcall %}
+            {% call version_card('1.7.4', 'May 14th, 2026') %}
+            <li>Added a five-minute inactivity timeout for all game types</li>
+            <li>Updated available sets for scrimmage game mode</li>
+            <li>Separated text data into separate non-code files</li>
+            <li>Re-enabled voice audio after patch-fix was implemented</li>
+            {% endcall %}
 
-    {% call version_card('1.7.3', 'April 21st, 2026') %}
-    <li>Added the ability to set the specific percentage a category is read in tossups & bonuses</li>
-    <li>Added feature to modify game settings during a game session (does not apply to custom category
-        percentages)</li>
-    <li>Added greater UI updates to menus to reflect changes to other game settings</li>
-    <li>Temporarily disabled voice audio until a patch-fix can be implemented</li>
-    {% endcall %}
+            {% call version_card('1.7.3', 'April 21st, 2026') %}
+            <li>Added the ability to set the specific percentage a category is read in tossups & bonuses</li>
+            <li>Added feature to modify game settings during a game session (does not apply to custom category
+                percentages)</li>
+            <li>Added greater UI updates to menus to reflect changes to other game settings</li>
+            <li>Temporarily disabled voice audio until a patch-fix can be implemented</li>
+            {% endcall %}
 
-    {% call version_card('1.7.1', 'February 10th, 2026') %}
-    <li>Added greater number of symbols that will be recognized for buzzing (ex. bz, Buzz)</li>
-    <li>Increased random variability of question categories while playing tossups</li>
-    <li>Fixed error with QBReader API when fetching bonuses</li>
-    <li>Added error handling so that if scores are not able to be fetched, games will still end</li>
-    {% endcall %}
+            {% call version_card('1.7.1', 'February 10th, 2026') %}
+            <li>Added greater number of symbols that will be recognized for buzzing (ex. bz, Buzz)</li>
+            <li>Increased random variability of question categories while playing tossups</li>
+            <li>Fixed error with QBReader API when fetching bonuses</li>
+            <li>Added error handling so that if scores are not able to be fetched, games will still end</li>
+            {% endcall %}
 
-    {% call version_card('1.7.0', 'January 17th, 2026') %}
-    <li>Added voice answers as a new feature (allows users to toggle it as a setting)</li>
-    <li>Fix issue related to subcategories not being properly passed to URL</li>
-    <li>Fixed API calls to QBReader for failing when parameters are not defined</li>
-    <li>Fixed bug where the game can't run if live tossup text printing is disabled</li>
-    {% endcall %}
+            {% call version_card('1.7.0', 'January 17th, 2026') %}
+            <li>Added voice answers as a new feature (allows users to toggle it as a setting)</li>
+            <li>Fix issue related to subcategories not being properly passed to URL</li>
+            <li>Fixed API calls to QBReader for failing when parameters are not defined</li>
+            <li>Fixed bug where the game can't run if live tossup text printing is disabled</li>
+            {% endcall %}
 
-    {% call version_card('1.6.4', 'September 9th, 2025') %}
-    <li>Fixed bug where the app broke if a packet set was not selected before clicking the done button when
-        setting up scrimmages</li>
-    <li>Fixed bug where tossups would not time out when rebuzzes were enabled</li>
-    <li>Added a feature where bonus answers have to begin with 'D-' to be accepted, allowing for text-based
-        conferring during bonus sessions</li>
-    {% endcall %}
+            {% call version_card('1.6.4', 'September 9th, 2025') %}
+            <li>Fixed bug where the app broke if a packet set was not selected before clicking the done button when
+                setting up scrimmages</li>
+            <li>Fixed bug where tossups would not time out when rebuzzes were enabled</li>
+            <li>Added a feature where bonus answers have to begin with 'D-' to be accepted, allowing for text-based
+                conferring during bonus sessions</li>
+            {% endcall %}
 
-    {% call version_card('1.6.1', 'August 11th, 2025') %}
-    <li>Added new bonus game mode (similar to how scrimmages currently implement bonuses)</li>
-    <li>All user points will be counted together, meaning all users in the game will be working together</li>
-    <li>Also added new preset feature, which will allow users to create a save file for commonly played game
-        sessions (game type and its settings) and load that preset for later use</li>
-    {% endcall %}
+            {% call version_card('1.6.1', 'August 11th, 2025') %}
+            <li>Added new bonus game mode (similar to how scrimmages currently implement bonuses)</li>
+            <li>All user points will be counted together, meaning all users in the game will be working together</li>
+            <li>Also added new preset feature, which will allow users to create a save file for commonly played game
+                sessions (game type and its settings) and load that preset for later use</li>
+            {% endcall %}
 
-    {% call version_card('1.5.4', 'June 30, 2025') %}
-    <li>Moved PPBs from individuals to teams if there are teams</li>
-    <li>Now displays total bonus points individual user has gotten</li>
-    <li>'buzz' will not be taken as the answer to bonuses</li>
-    <li>Fixed error where joining other teams caused the bot to break</li>
-    <li>Fixed error where tossups or bonuses would not time out</li>
-    {% endcall %}
+            {% call version_card('1.5.4', 'June 30, 2025') %}
+            <li>Moved PPBs from individuals to teams if there are teams</li>
+            <li>Now displays total bonus points individual user has gotten</li>
+            <li>'buzz' will not be taken as the answer to bonuses</li>
+            <li>Fixed error where joining other teams caused the bot to break</li>
+            <li>Fixed error where tossups or bonuses would not time out</li>
+            {% endcall %}
 
-    {% call version_card('1.5.2', 'May 3, 2025') %}
-    <li>Added the option to show or hide tossup text while reading</li>
-    <li>Added bolding to the powermarked section of tossups</li>
-    <li>Improved score display to be clearer</li>
-    <li>Players on the same team as the player who gets the tossup can now answer bonuses</li>
-    {% endcall %}
+            {% call version_card('1.5.2', 'May 3, 2025') %}
+            <li>Added the option to show or hide tossup text while reading</li>
+            <li>Added bolding to the powermarked section of tossups</li>
+            <li>Improved score display to be clearer</li>
+            <li>Players on the same team as the player who gets the tossup can now answer bonuses</li>
+            {% endcall %}
 
-    {% call version_card('1.5.0', 'March 15, 2025') %}
-    <li>Created new scrimmage mode, which allows users to read questions (currently only tossups for now, bonuses
-        will be coming later) from a specific packet from a specific set, with support for custom packets
-        planned.</li>
-    <li>The ability to create teams is now available in both tossup and scrimmages, which keeps track of total
-        team stats.</li>
-    <li>Fixed issue where voice client disconnect prevented the end-to-game sessions, users now will be able to
-        run '!end' and not face an error.</li>
-    <li>Fixed issue with text updating, where the question text would update between two separate discord
-        messages.</li>
-    {% endcall %}
+            {% call version_card('1.5.0', 'March 15, 2025') %}
+            <li>Created new scrimmage mode, which allows users to read questions (currently only tossups for now,
+                bonuses
+                will be coming later) from a specific packet from a specific set, with support for custom packets
+                planned.</li>
+            <li>The ability to create teams is now available in both tossup and scrimmages, which keeps track of total
+                team stats.</li>
+            <li>Fixed issue where voice client disconnect prevented the end-to-game sessions, users now will be able to
+                run '!end' and not face an error.</li>
+            <li>Fixed issue with text updating, where the question text would update between two separate discord
+                messages.</li>
+            {% endcall %}
 
-    {% call version_card('1.4.2', 'February 17, 2025') %}
-    <li>Added ability to change reading speed.</li>
-    <li>Removed the power mark from being read aloud or printed in the text.</li>
-    {% endcall %}
+            {% call version_card('1.4.2', 'February 17, 2025') %}
+            <li>Added ability to change reading speed.</li>
+            <li>Removed the power mark from being read aloud or printed in the text.</li>
+            {% endcall %}
 
-    {% call version_card('1.4.0', 'January 31, 2025') %}
-    <li>Added study mode (the bot automatically moves onto the next tossup after the previous one finishes).</li>
-    <li>Added the ability to select subcategories for tossups.</li>
-    <li>Buzzing in now has a ten-second timeout (so can't stall on buzzes anymore).</li>
-    <li>Changed voice to a more humanlike model.</li>
-    {% endcall %}
+            {% call version_card('1.4.0', 'January 31, 2025') %}
+            <li>Added study mode (the bot automatically moves onto the next tossup after the previous one finishes).
+            </li>
+            <li>Added the ability to select subcategories for tossups.</li>
+            <li>Buzzing in now has a ten-second timeout (so can't stall on buzzes anymore).</li>
+            <li>Changed voice to a more humanlike model.</li>
+            {% endcall %}
 
-    {% call version_card('1.3.2', 'January 19, 2025') %}
-    <li>Added multiplayer functionality, multiple people can play and compete on the same tossups.</li>
-    <li>Added the ability to toggle being able to buzz multiple times on the same question.</li>
-    <li>Fixed bug where all correct buzzes were treated as powers.</li>
-    <li>Added more visuals to the category selection.</li>
-    {% endcall %}
+            {% call version_card('1.3.2', 'January 19, 2025') %}
+            <li>Added multiplayer functionality, multiple people can play and compete on the same tossups.</li>
+            <li>Added the ability to toggle being able to buzz multiple times on the same question.</li>
+            <li>Fixed bug where all correct buzzes were treated as powers.</li>
+            <li>Added more visuals to the category selection.</li>
+            {% endcall %}
 
-    {% call version_card('1.3.1', 'January 15, 2025') %}
-    <li>Added delay to buttons from being interacted with until they are fully loaded.</li>
-    <li>Bot will now print text in sync with the read tossup.</li>
-    <li>Improved labels for difficulties.</li>
-    <li>Player score now broken down into powers, tens, and negs, along with the total score.</li>
-    {% endcall %}
+            {% call version_card('1.3.1', 'January 15, 2025') %}
+            <li>Added delay to buttons from being interacted with until they are fully loaded.</li>
+            <li>Bot will now print text in sync with the read tossup.</li>
+            <li>Improved labels for difficulties.</li>
+            <li>Player score now broken down into powers, tens, and negs, along with the total score.</li>
+            {% endcall %}
 
-    {% call version_card('1.3.0', 'December 13, 2024') %}
-    <li>Created fleshed out UI system for game setup.</li>
-    <li>Added a buzz button to ease use for mobile users.</li>
-    <li>Added buttons at the end of each tossup to run different commands.</li>
-    {% endcall %}
+            {% call version_card('1.3.0', 'December 13, 2024') %}
+            <li>Created fleshed out UI system for game setup.</li>
+            <li>Added a buzz button to ease use for mobile users.</li>
+            <li>Added buttons at the end of each tossup to run different commands.</li>
+            {% endcall %}
 
-    {% call version_card('1.2.0', 'October 10, 2024') %}
-    <li>Modified buzzing and answer system to accept plaintext answers.</li>
-    <li>Redid file system so multiple game sessions can be run.</li>
-    <li>Added logging.</li>
-    {% endcall %}
+            {% call version_card('1.2.0', 'October 10, 2024') %}
+            <li>Modified buzzing and answer system to accept plaintext answers.</li>
+            <li>Redid file system so multiple game sessions can be run.</li>
+            <li>Added logging.</li>
+            {% endcall %}
 
-    {% call version_card('1.0.0', 'August 28, 2024') %}
-    <li>Able to read aloud tossups and accept buzzes and answers.</li>
-    <li>All command-based, including buzzes and answers.</li>
-    <li>Starting games require categories and difficulties to be written into the command.</li>
-    {% endcall %}
-    </div>
+            {% call version_card('1.0.0', 'August 28, 2024') %}
+            <li>Able to read aloud tossups and accept buzzes and answers.</li>
+            <li>All command-based, including buzzes and answers.</li>
+            <li>Starting games require categories and difficulties to be written into the command.</li>
+            {% endcall %}
+        </div>
     </div>
 </div>
 {% endblock %}

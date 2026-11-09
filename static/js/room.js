@@ -50,6 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const tossupTextElement = document.querySelector('.tossup-text');
     const answerDisplay = document.querySelector('.answer-display');
     const answerElement = $('answer');
+    const toggleCorrectButton = $('toggleCorrect');
 
     const answerInputContainer = document.querySelector('.answer-input-container');
     const answerInput = $('answerInput');
@@ -422,6 +423,16 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         textDisplay.classList.toggle('hidden', !showTextToggle.checked && s.state !== 'revealed');
+
+        // Once the answer is showing, whoever answered may overrule the checker
+        const myResult = s.state === 'revealed' && s.tossup && s.tossup.results
+            ? s.tossup.results[myId] : null;
+        toggleCorrectButton.classList.toggle('hidden', !myResult);
+        if (myResult) {
+            toggleCorrectButton.classList.toggle('correct', myResult.correct);
+            toggleCorrectButton.classList.toggle('incorrect', !myResult.correct);
+            toggleCorrectButton.textContent = myResult.correct ? 'Mark as Incorrect' : 'Mark as Correct';
+        }
     }
 
     function renderTimer() {
@@ -613,6 +624,10 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showResult(data) {
+        if (data.override) {
+            showOverride(data);
+            return;
+        }
         const who = playersById()[data.playerId];
         const name = who ? who.name : 'Someone';
         const given = data.given ? `“${data.given}”` : '(no answer)';
@@ -637,6 +652,27 @@ document.addEventListener('DOMContentLoaded', () => {
             showNotification(message, spoken ? 4500 : 3000);
         } else {
             showNotification(`${name}: ${verdict}`);
+        }
+    }
+
+    // A player overruled the checker on their own answer after the reveal
+    function showOverride(data) {
+        const who = playersById()[data.playerId];
+        const name = who ? who.name : 'Someone';
+        const correct = data.verdict === 'accept';
+        const verdict = correct ? (data.power ? 'Marked as power' : 'Marked as correct') : 'Marked as incorrect';
+        const points = data.points ? (data.points > 0 ? `+${data.points}` : `${data.points}`) : '';
+        if (resultsFeed) addResultLine(data.verdict, name, `— ${verdict}`, points);
+
+        if (data.playerId === myId) {
+            const result = correct ? (data.power ? 'power' : 'ten') : 'neg';
+            if (live) {
+                live.myResult = result;
+                tossupHistory.updateEntry(live.id, { result });
+            }
+            showNotification(`${verdict} ${points}`.trim());
+        } else {
+            showNotification(`${name}: ${verdict.toLowerCase()}`);
         }
     }
 
@@ -713,6 +749,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!snapshot || !snapshot.playback) return;
         send(snapshot.playback.playing ? 'pause' : 'resume');
     });
+    toggleCorrectButton.addEventListener('click', () => send('toggle'));
     resetScoresButton.addEventListener('click', () => {
         const prompt = solo ? 'Reset your scores to zero?' : 'Reset everyone’s scores to zero?';
         if (confirm(prompt)) send('reset');

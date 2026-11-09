@@ -468,6 +468,49 @@ def test_expired_ids_reach_clients():
     asyncio.run(_expired_ids_reach_clients())
 
 
+async def _toggle_result_flips_score():
+    fake = Fake()
+    room = make_room(fake)
+    await room.add_player('a', 'Ada')
+    await room.add_player('b', 'Ben')
+    await room.next_tossup('a')
+    await asyncio.sleep(0.05)
+    await room.buzz('b')
+
+    try:
+        await room.toggle_result('b')
+        assert False, 'no toggling before the reveal'
+    except RoomError:
+        pass
+
+    await room.answer('b', 'Marlowe')
+    assert room.state == 'revealed' and room.players['b'].total == -5
+    assert fake.last_state()['tossup']['results']['b'] == {'correct': False, 'power': True}
+
+    try:
+        await room.toggle_result('a')
+        assert False, 'a player who did not answer cannot toggle'
+    except RoomError:
+        pass
+
+    await room.toggle_result('b')
+    b = room.players['b']
+    assert (b.powers, b.tens, b.negs, b.total) == (1, 0, 0, 15)
+    assert fake.results()[-1]['override'] and fake.results()[-1]['verdict'] == 'accept'
+    assert fake.last_state()['tossup']['results']['b']['correct'] is True
+
+    await room.toggle_result('b')
+    assert (b.powers, b.tens, b.negs, b.total) == (0, 0, 1, -5)
+
+    # A new tossup starts with no results to toggle
+    await room.next_tossup('a')
+    assert fake.last_state()['tossup']['results'] == {}
+
+
+def test_toggle_result_flips_score():
+    asyncio.run(_toggle_result_flips_score())
+
+
 def test_room_manager_codes_and_sweep():
     fake = Fake()
     mgr = RoomManager()

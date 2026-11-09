@@ -447,6 +447,8 @@ async def room_socket(code):
                 await guarded(room.audio_ended(player_id))
             elif kind == 'reset':
                 await guarded(room.reset_scores(player_id))
+            elif kind == 'toggle':
+                await guarded(room.toggle_result(player_id))
     finally:
         pump_task.cancel()
         connections.remove(room.code, player_id, queue)

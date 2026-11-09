@@ -206,6 +206,13 @@ class Tossup:
     marked_text: str = ''
     # Older tossups whose audio the server aged out when this one was made
     expired_ids: list = None
+    # Final verdict on each player's answer, so it can be overridden after
+    # the reveal: {player_id: {'correct', 'power', 'neg_counts'}}
+    results: dict = None
+
+    def __post_init__(self):
+        if self.results is None:
+            self.results = {}
 
     def public(self) -> dict:
         """What every player may know while the tossup is live."""
@@ -536,6 +543,9 @@ class Room:
             return
 
         if directive == 'accept':
+            self.tossup.results[player_id] = {
+                'correct': True, 'power': power, 'neg_counts': self._neg_counts(),
+            }
             if power:
                 player.powers += 1
                 points = 15
@@ -551,9 +561,12 @@ class Room:
 
         # Rejected, or the answer timer ran out
         player.locked_out = True
-        buzzed_after_audio = self._resume_state == 'grace'
+        neg_counts = self._neg_counts()
+        self.tossup.results[player_id] = {
+            'correct': False, 'power': power, 'neg_counts': neg_counts,
+        }
         points = 0
-        if NEG_AFTER_AUDIO or not buzzed_after_audio:
+        if neg_counts:
             player.negs += 1
             points = -5
         await self._emit('result', {
@@ -575,6 +588,49 @@ class Room:
             self.audioTimer.resume()
         else:
             self.timeoutTimer.resume()
+        await self._broadcast_state()
+
+    def _neg_counts(self) -> bool:
+        """Whether a wrong answer on the current buzz costs points."""
+        return NEG_AFTER_AUDIO or self._resume_state != 'grace'
+
+    async def toggle_result(self, player_id: str):
+        """Flip a player's own verdict once the answer is showing, for when
+        the checker got it wrong. Scores move as if the other verdict had
+        been given at the time of the buzz."""
+        player = self._require_player(player_id)
+        if self.state != 'revealed' or self.tossup is None:
+            raise RoomError('You can only change a result once the answer is shown.')
+        result = self.tossup.results.get(player_id)
+        if result is None:
+            raise RoomError('You did not answer this tossup.')
+
+        if result['correct']:
+            if result['power']:
+                player.powers = max(0, player.powers - 1)
+            else:
+                player.tens = max(0, player.tens - 1)
+            points = 0
+            if result['neg_counts']:
+                player.negs += 1
+                points = -5
+        else:
+            if result['neg_counts']:
+                player.negs = max(0, player.negs - 1)
+            if result['power']:
+                player.powers += 1
+                points = 15
+            else:
+                player.tens += 1
+                points = 10
+        result['correct'] = not result['correct']
+        self._touch()
+
+        await self._emit('result', {
+            'playerId': player_id, 'given': None, 'override': True,
+            'verdict': 'accept' if result['correct'] else 'reject',
+            'power': result['power'], 'points': points,
+        })
         await self._broadcast_state()
 
     async def _on_audio_ended(self):
@@ -638,6 +694,10 @@ class Room:
                 'setName': self.tossup.set_name,
                 'audioPath': self.tossup.audio_path,
                 'number': self.tossups_read,
+                'results': {
+                    pid: {'correct': r['correct'], 'power': r['power']}
+                    for pid, r in self.tossup.results.items()
+                },
             } if self.tossup else None,
             'playback': playback,
             'buzzerId': self.buzzer_id,

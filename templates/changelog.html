@@ -23,6 +23,16 @@
 
     <div class="tab-content site-tab-content">
         <div class="tab-pane fade show active" id="web" role="tabpanel" aria-labelledby="tab-web" tabindex="0">
+            {% call version_card('2.2.0', 'November 8th, 2026') %}
+            <li>Re-added the button under the answer line to mark your answer as correct or incorrect once the answer
+                is shown, with your score and history updated to match
+                <ul>
+                    <li>Now also works in multiplayer rooms, where the change is shown to everyone in the live feed</li>
+                </ul>
+            </li>
+            <li>Fixed the navbar being slightly taller on the Play page than on the rest of the site</li>
+            {% endcall %}
+
             {% call version_card('2.1.0', 'October 16th, 2026') %}
             <li>Rebuilt the reader UI for mobile devices: the control buttons (Buzz, Pause, Next) bar fixed to the
                 bottom of the screen, with
@@ -92,6 +102,16 @@
         </div>
 
         <div class="tab-pane fade" id="bot" role="tabpanel" aria-labelledby="tab-bot" tabindex="0">
+
+            {% call version_card('1.8.0', 'November 8th, 2026') %}
+            <li>Custom packets can now be uploaded and played by the bot (use the <code>!uploadset &lt;name&gt;</code>
+                command and upload the PDF to Discord)
+                <ul>
+                    <li>Alternatively, run <code>!uploadset &lt;name&gt; &lt;Google Drive link to the PDF&gt;</code></li>
+                </ul>
+            </li>
+            <li>Cleaned up and clarified the <code>!help &lt;command&gt;</code> explanations</li>
+            {% endcall %}
 
             {% call version_card('1.7.7', 'September 9th, 2026') %}
             <li>Expanded and updated available sets to be selected for the scrimmage game mode</li>

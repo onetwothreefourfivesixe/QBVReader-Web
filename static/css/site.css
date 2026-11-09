@@ -30,7 +30,12 @@ body.page-app {
     margin: 0;
 }
 
-/* Navbar */
+/* Navbar. The line height is pinned so a page's own body styles (the
+   reader sets 1.6) cannot make the bar taller there than everywhere else. */
+.site-navbar {
+    line-height: 1.5;
+}
+
 .site-navbar .navbar-brand {
     color: var(--qbv-blue);
 }

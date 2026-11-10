@@ -559,8 +559,11 @@ class Room:
             await self._reveal()
             return
 
-        # Rejected, or the answer timer ran out
-        player.locked_out = True
+        # Rejected, or the answer timer ran out. In a room the buzzer is out
+        # for the rest of the tossup and rebuzzing is for everyone else. Solo
+        # has nobody else, so there rebuzzing means the player may buzz again,
+        # as the single-player page always allowed.
+        player.locked_out = not (self.solo and self.settings['allowRebuzz'])
         neg_counts = self._neg_counts()
         self.tossup.results[player_id] = {
             'correct': False, 'power': power, 'neg_counts': neg_counts,
@@ -594,42 +597,68 @@ class Room:
         """Whether a wrong answer on the current buzz costs points."""
         return NEG_AFTER_AUDIO or self._resume_state != 'grace'
 
+    @staticmethod
+    def _apply_result(player: Player, result: dict, sign: int) -> int:
+        """Add (sign=1) or take back (sign=-1) what a verdict scored, and
+        return its points."""
+        if result['correct']:
+            if result['power']:
+                player.powers = max(0, player.powers + sign)
+                return 15
+            player.tens = max(0, player.tens + sign)
+            return 10
+        if result['neg_counts']:
+            player.negs = max(0, player.negs + sign)
+            return -5
+        return 0
+
     async def toggle_result(self, player_id: str):
         """Flip a player's own verdict once the answer is showing, for when
         the checker got it wrong. Scores move as if the other verdict had
-        been given at the time of the buzz."""
+        been given at the time of the buzz.
+
+        Only one buzz can win a tossup. With rebuzzing on, a neg that is
+        overturned to correct means every later buzz on this tossup should
+        never have happened, so those are voided and their points taken
+        back. Flipping the same answer back to wrong restores them.
+        """
         player = self._require_player(player_id)
         if self.state != 'revealed' or self.tossup is None:
             raise RoomError('You can only change a result once the answer is shown.')
-        result = self.tossup.results.get(player_id)
+        results = self.tossup.results
+        result = results.get(player_id)
         if result is None:
             raise RoomError('You did not answer this tossup.')
+        if result.get('voided_by'):
+            raise RoomError('An earlier answer on this tossup was marked correct.')
 
-        if result['correct']:
-            if result['power']:
-                player.powers = max(0, player.powers - 1)
-            else:
-                player.tens = max(0, player.tens - 1)
-            points = 0
-            if result['neg_counts']:
-                player.negs += 1
-                points = -5
-        else:
-            if result['neg_counts']:
-                player.negs = max(0, player.negs - 1)
-            if result['power']:
-                player.powers += 1
-                points = 15
-            else:
-                player.tens += 1
-                points = 10
+        self._apply_result(player, result, -1)
         result['correct'] = not result['correct']
+        points = self._apply_result(player, result, 1)
+
+        # Results are kept in buzz order; everything after this buzz is later
+        order = list(results)
+        later = order[order.index(player_id) + 1:]
+        voided, restored = [], []
+        for pid in later:
+            other, other_player = results[pid], self.players.get(pid)
+            if other_player is None:
+                continue
+            if result['correct'] and not other.get('voided_by'):
+                self._apply_result(other_player, other, -1)
+                other['voided_by'] = player_id
+                voided.append(pid)
+            elif not result['correct'] and other.get('voided_by') == player_id:
+                other['voided_by'] = None
+                self._apply_result(other_player, other, 1)
+                restored.append(pid)
         self._touch()
 
         await self._emit('result', {
             'playerId': player_id, 'given': None, 'override': True,
             'verdict': 'accept' if result['correct'] else 'reject',
             'power': result['power'], 'points': points,
+            'voided': voided, 'restored': restored,
         })
         await self._broadcast_state()
 
@@ -695,7 +724,8 @@ class Room:
                 'audioPath': self.tossup.audio_path,
                 'number': self.tossups_read,
                 'results': {
-                    pid: {'correct': r['correct'], 'power': r['power']}
+                    pid: {'correct': r['correct'], 'power': r['power'],
+                          'voided': bool(r.get('voided_by'))}
                     for pid, r in self.tossup.results.items()
                 },
             } if self.tossup else None,

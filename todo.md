@@ -1,12 +1,18 @@
 # 📝 Todo List
 
 ## Need to do
-- [ ] Add/Move buttons in mobile UI (need to improve)
-- [ ] Add more information about the app
+
+- [ ] Add live chat in multiplayer
+- [ ] Create/host public games
+- [ ] Add ability to select subcats
+- [ ] Add bonuses as a gamemode option
+- [X] Add/Move buttons in mobile UI (need to improve)
+- [X] Add more inforon about the appmati
 
 ---
 
 **Notes:**  
+
 - Use `[ ]` for incomplete tasks  
 - Use `[x]` for completed tasks  
 - Add or remove sections as needed  

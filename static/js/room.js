@@ -425,8 +425,10 @@ document.addEventListener('DOMContentLoaded', () => {
         textDisplay.classList.toggle('hidden', !showTextToggle.checked && s.state !== 'revealed');
 
         // Once the answer is showing, whoever answered may overrule the checker
-        const myResult = s.state === 'revealed' && s.tossup && s.tossup.results
+        // A voided answer (an earlier buzz was overturned to correct) cannot be changed
+        const judged = s.state === 'revealed' && s.tossup && s.tossup.results
             ? s.tossup.results[myId] : null;
+        const myResult = judged && !judged.voided ? judged : null;
         toggleCorrectButton.classList.toggle('hidden', !myResult);
         if (myResult) {
             toggleCorrectButton.classList.toggle('correct', myResult.correct);
@@ -662,7 +664,23 @@ document.addEventListener('DOMContentLoaded', () => {
         const correct = data.verdict === 'accept';
         const verdict = correct ? (data.power ? 'Marked as power' : 'Marked as correct') : 'Marked as incorrect';
         const points = data.points ? (data.points > 0 ? `+${data.points}` : `${data.points}`) : '';
-        if (resultsFeed) addResultLine(data.verdict, name, `— ${verdict}`, points);
+        if (resultsFeed) {
+            addResultLine(data.verdict, name, `— ${verdict}`, points);
+            // Later buzzes that this overturn cancelled, or brought back
+            for (const [ids, text] of [[data.voided, 'answer voided'], [data.restored, 'answer restored']]) {
+                for (const id of ids || []) {
+                    const other = playersById()[id];
+                    addResultLine('dead', other ? other.name : 'Someone', `— ${text}`, '');
+                }
+            }
+        }
+        if ((data.voided || []).includes(myId) && live) {
+            tossupHistory.updateEntry(live.id, { result: 'dead' });
+            showNotification(`${name}'s earlier answer was marked correct, so yours no longer counts.`, 4500);
+        } else if ((data.restored || []).includes(myId) && live) {
+            const r = snapshot?.tossup?.results?.[myId];
+            if (r) tossupHistory.updateEntry(live.id, { result: r.correct ? (r.power ? 'power' : 'ten') : 'neg' });
+        }
 
         if (data.playerId === myId) {
             const result = correct ? (data.power ? 'power' : 'ten') : 'neg';

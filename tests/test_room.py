@@ -485,7 +485,7 @@ async def _toggle_result_flips_score():
 
     await room.answer('b', 'Marlowe')
     assert room.state == 'revealed' and room.players['b'].total == -5
-    assert fake.last_state()['tossup']['results']['b'] == {'correct': False, 'power': True}
+    assert fake.last_state()['tossup']['results']['b'] == {'correct': False, 'power': True, 'voided': False}
 
     try:
         await room.toggle_result('a')
@@ -509,6 +509,77 @@ async def _toggle_result_flips_score():
 
 def test_toggle_result_flips_score():
     asyncio.run(_toggle_result_flips_score())
+
+
+async def _solo_rebuzz_lets_the_player_buzz_again():
+    fake = Fake()
+    room = make_room(fake)
+    room.solo = True
+    await room.add_player('a', 'Ada')
+    await room.update_settings('a', {'allowRebuzz': True})
+    await room.next_tossup('a')
+    await asyncio.sleep(0.05)
+
+    await room.buzz('a')
+    await room.answer('a', 'Marlowe')
+    assert room.state == 'playTossup', 'the reading carries on after a solo neg'
+    assert not room.players['a'].locked_out
+    assert fake.last_state()['playback']['playing'] is True
+
+    await room.buzz('a')
+    await room.answer('a', 'Kyd')
+    await room.buzz('a')
+    await room.answer('a', 'Shakespeare')
+    a = room.players['a']
+    assert room.state == 'revealed'
+    assert a.negs == 2 and a.powers + a.tens == 1, 'every wrong answer negs, as before'
+
+    # Without rebuzz a solo neg still ends the tossup
+    await room.update_settings('a', {'allowRebuzz': False})
+    await room.next_tossup('a')
+    await room.buzz('a')
+    await room.answer('a', 'Marlowe')
+    assert room.state == 'revealed'
+
+
+def test_solo_rebuzz_lets_the_player_buzz_again():
+    asyncio.run(_solo_rebuzz_lets_the_player_buzz_again())
+
+
+async def _overturned_neg_voids_later_buzzes():
+    fake = Fake()
+    room = make_room(fake)
+    await room.add_player('a', 'Ada')
+    await room.add_player('b', 'Ben')
+    await room.update_settings('a', {'allowRebuzz': True})
+    await room.next_tossup('a')
+    await asyncio.sleep(0.05)
+    await room.buzz('a')
+    await room.answer('a', 'Marlowe')
+    await room.buzz('b')
+    await room.answer('b', 'Shakespeare')
+    a, b = room.players['a'], room.players['b']
+    assert room.state == 'revealed' and a.total == -5 and b.total == 15
+
+    # Ada's neg was really right: she wins the tossup and Ben's buzz is void
+    await room.toggle_result('a')
+    assert (a.total, b.total) == (15, 0)
+    assert fake.results()[-1]['voided'] == ['b']
+    assert fake.last_state()['tossup']['results']['b']['voided'] is True
+    try:
+        await room.toggle_result('b')
+        assert False, 'a voided answer cannot be toggled'
+    except RoomError:
+        pass
+
+    # Flipping Ada back restores Ben's answer
+    await room.toggle_result('a')
+    assert (a.total, b.total) == (-5, 15)
+    assert fake.results()[-1]['restored'] == ['b']
+
+
+def test_overturned_neg_voids_later_buzzes():
+    asyncio.run(_overturned_neg_voids_later_buzzes())
 
 
 def test_room_manager_codes_and_sweep():

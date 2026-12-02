@@ -6,6 +6,7 @@
 - [ ] Create/host public games
 - [ ] Add ability to select subcats
 - [ ] Add bonuses as a gamemode option
+- [ ] Fix dynamic sizing of scoring/buzzing control UI
 - [X] Add/Move buttons in mobile UI (need to improve)
 - [X] Add more inforon about the appmati
 

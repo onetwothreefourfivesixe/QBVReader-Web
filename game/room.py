@@ -28,6 +28,7 @@ import time
 from typing import Awaitable, Callable, Dict, Optional, Protocol
 
 from game.base import Player, RoomError, Round
+from util.questions import clean_subjects
 from game.bonus import BonusRound
 from game.modes import MODES, Mode, Scrimmage, build_mode
 from game.tossup import TossupRound
@@ -52,7 +53,10 @@ START_LEAD_SECONDS = 1.0
 DEFAULT_SETTINGS = {
     'mode': 'tossups',
     'difficulties': [],
+    # qbreader categories; `subcategories` narrows any of them to some of
+    # its parts, and a category with none listed is played whole
     'subjects': [],
+    'subcategories': [],
     'readingSpeed': 1.0,
     'allowRebuzz': False,
     # Scrimmage only: the set, and the packet (None picks one at random)
@@ -199,8 +203,10 @@ class Room:
             new['mode'] = settings['mode']
         if 'difficulties' in settings:
             new['difficulties'] = [str(d) for d in settings['difficulties'] or []]
-        if 'subjects' in settings:
-            new['subjects'] = [str(s) for s in settings['subjects'] or []]
+        if 'subjects' in settings or 'subcategories' in settings:
+            new['subjects'], new['subcategories'] = clean_subjects(
+                settings.get('subjects', new['subjects']),
+                settings.get('subcategories', new['subcategories']))
         if 'readingSpeed' in settings:
             try:
                 new['readingSpeed'] = min(2.0, max(0.5, float(settings['readingSpeed'])))

@@ -28,6 +28,52 @@ TIMEOUT_SECONDS = 15
 TOSSUPS_PER_GAME = 20
 
 
+# qbreader's categories and their subcategories, in qbreader's order. A
+# category with no list has a single subcategory of the same name, so it is
+# offered whole. The room page draws its subject filter from this.
+CATEGORIES = {
+    'Literature': ['American Literature', 'British Literature', 'Classical Literature',
+                   'European Literature', 'World Literature', 'Other Literature'],
+    'History': ['American History', 'Ancient History', 'European History', 'World History', 'Other History'],
+    'Science': ['Biology', 'Chemistry', 'Physics', 'Other Science'],
+    'Fine Arts': ['Visual Fine Arts', 'Auditory Fine Arts', 'Other Fine Arts'],
+    'Religion': [],
+    'Mythology': [],
+    'Philosophy': [],
+    'Social Science': [],
+    'Current Events': [],
+    'Geography': [],
+    'Other Academic': [],
+    'Pop Culture': ['Movies', 'Music', 'Sports', 'Television', 'Video Games', 'Other Pop Culture'],
+}
+# Names qbreader no longer answers to; it ignores an unknown category rather
+# than failing, so an old one would quietly mean "anything"
+RENAMED_CATEGORIES = {'Trash': 'Pop Culture'}
+_PARENT = {sub: cat for cat, subs in CATEGORIES.items() for sub in subs}
+
+
+def clean_subjects(subjects, subcategories=()) -> tuple:
+    """(categories, subcategories) as the filter should hold them.
+
+    The meaning is qbreader's: a chosen category with none of its
+    subcategories listed is wanted whole, and one with some listed is
+    narrowed to those. Unknown names, and subcategories whose category is
+    not chosen, are dropped; a category with every subcategory listed is
+    stored as whole.
+    """
+    categories = []
+    for name in subjects or []:
+        name = RENAMED_CATEGORIES.get(str(name), str(name))
+        if name in CATEGORIES and name not in categories:
+            categories.append(name)
+    subs = [s for s in dict.fromkeys(str(s) for s in subcategories or []) if _PARENT.get(s) in categories]
+    for category in categories:
+        mine = [s for s in subs if _PARENT[s] == category]
+        if mine and len(mine) == len(CATEGORIES[category]):
+            subs = [s for s in subs if _PARENT[s] != category]
+    return categories, subs
+
+
 class QuestionError(RuntimeError):
     """qbreader could not be reached or had nothing matching the filters."""
 
@@ -41,11 +87,19 @@ def _get(path: str, params: Optional[dict] = None) -> dict:
         raise QuestionError(f'qbreader request to /{path} failed: {e}') from e
 
 
-def _filters(difficulties: str = '', categories: str = '') -> dict:
-    """Shared random-question filters. Both arguments are comma-separated."""
+def _filters(difficulties: str = '', categories: str = '', subcategories: str = '') -> dict:
+    """Shared random-question filters. Every argument is comma-separated.
+
+    qbreader narrows a category only when some of its subcategories are
+    listed, so `subcategories` need name just the narrowed ones.
+    """
+    def names(value):
+        return re.sub(r'[;:!*[\]"\']', '', value or '').replace(', ', ',')
+
     params = {
         'difficulties': str(difficulties or ''),
-        'categories': re.sub(r'[;:!*[\]"\']', '', categories or '').replace(', ', ','),
+        'categories': names(categories),
+        'subcategories': names(subcategories),
         'number': 1,
         'minYear': 2014,
         'standardOnly': 'true',
@@ -88,8 +142,8 @@ def normalize_bonus(raw: dict) -> dict:
 # Random questions
 # ----------------------------------------------------------------------
 
-def random_tossup(difficulties: str = '', categories: str = '') -> dict:
-    params = _filters(difficulties, categories)
+def random_tossup(difficulties: str = '', categories: str = '', subcategories: str = '') -> dict:
+    params = _filters(difficulties, categories, subcategories)
     params['powermarkOnly'] = 'true'
     tossups = _get('random-tossup', params).get('tossups') or []
     if not tossups:
@@ -97,8 +151,8 @@ def random_tossup(difficulties: str = '', categories: str = '') -> dict:
     return normalize_tossup(tossups[0])
 
 
-def random_bonus(difficulties: str = '', categories: str = '') -> dict:
-    params = _filters(difficulties, categories)
+def random_bonus(difficulties: str = '', categories: str = '', subcategories: str = '') -> dict:
+    params = _filters(difficulties, categories, subcategories)
     params['threePartBonuses'] = 'true'
     bonuses = _get('random-bonus', params).get('bonuses') or []
     if not bonuses:

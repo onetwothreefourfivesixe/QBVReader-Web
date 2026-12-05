@@ -179,7 +179,9 @@ class LiveSource:
 
     @staticmethod
     def _filters(settings):
-        return ','.join(settings.get('difficulties') or []), ','.join(settings.get('subjects') or [])
+        return (','.join(settings.get('difficulties') or []),
+                ','.join(settings.get('subjects') or []),
+                ','.join(settings.get('subcategories') or []))
 
     async def random_tossup(self, settings):
         question = await asyncio.to_thread(questions.random_tossup, *self._filters(settings))
@@ -278,7 +280,8 @@ async def play():
         _seed_solo_room(room, user_id)
         session['solo_room'] = room.code
         logger.info(f"Created solo room {room.code} for {user_id}")
-    return await render_template('room.html', code=room.code, solo=True, voice=voice_available())
+    return await render_template('room.html', code=room.code, solo=True, voice=voice_available(),
+                                 categories=questions.CATEGORIES)
 
 @app.route('/install')
 async def install():
@@ -316,12 +319,13 @@ def _seed_solo_room(room: Room, user_id: str):
         room.settings.update({
             'mode': saved.get('mode') if saved.get('mode') in ('tossups', 'bonuses', 'scrimmage') else 'tossups',
             'difficulties': [str(d) for d in saved.get('difficulties') or []],
-            'subjects': [str(s) for s in saved.get('subjects') or []],
             'readingSpeed': float(saved.get('readingSpeed') or 1.0),
             'allowRebuzz': bool(saved.get('allowRebuzz', False)),
             'setName': str(saved.get('setName') or ''),
             'packetNumber': int(packet) if isinstance(packet, int) and packet > 0 else None,
         })
+        room.settings['subjects'], room.settings['subcategories'] = questions.clean_subjects(
+            saved.get('subjects'), saved.get('subcategories'))
         room.mode = build_room_mode(room)
     scores = session.get('scores') or {}
     if scores:
@@ -346,6 +350,7 @@ async def save_settings():
             'packetNumber': data.get('packetNumber'),
             'difficulties': data.get('difficulties', []),
             'subjects': data.get('subjects', []),
+            'subcategories': data.get('subcategories', []),
             'readingSpeed': data.get('readingSpeed', 1.0),
             'showText': data.get('showText', True),
             'voiceAnswer': data.get('voiceAnswer', False),
@@ -440,7 +445,8 @@ async def room_page(code):
         return redirect(url_for('play'))
     if code != room.code:
         return redirect(url_for('room_page', code=room.code))
-    return await render_template('room.html', code=room.code, solo=False, voice=voice_available())
+    return await render_template('room.html', code=room.code, solo=False, voice=voice_available(),
+                                 categories=questions.CATEGORIES)
 
 
 @app.route('/rooms/<code>/voice-answer', methods=['POST'])

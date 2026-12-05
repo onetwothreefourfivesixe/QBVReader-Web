@@ -289,18 +289,35 @@
                             <span class="collapse-icon" aria-hidden="true">▼</span>
                         </div>
                         <div id="subjects-content" class="collapsible-content collapsed">
-                            <div class="checkbox-group">
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Science" class="settings-input host-only"> Science</label>
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="History" class="settings-input host-only"> History</label>
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Literature" class="settings-input host-only"> Literature</label>
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Fine Arts" class="settings-input host-only"> Fine Arts</label>
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Geography" class="settings-input host-only"> Geography</label>
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Religion" class="settings-input host-only"> Religion</label>
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Mythology" class="settings-input host-only"> Mythology</label>
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Philosophy" class="settings-input host-only"> Philosophy</label>
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Social Science" class="settings-input host-only"> Social Science</label>
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Current Events" class="settings-input host-only"> Current Events</label>
-                                <label class="checkbox-label"><input type="checkbox" name="subject" value="Trash" class="settings-input host-only"> Trash</label>
+                            {#
+                              A category with subcategories opens to show them. Ticking
+                              the category ticks them all; ticking some of them leaves
+                              the category half-ticked and narrows it. subjects.js keeps
+                              the two levels in step.
+                            #}
+                            <div class="subject-tree">
+                                {% for category, subcategories in categories.items() %}
+                                {% set slug = category | lower | replace(' ', '-') %}
+                                <div class="subject-node{% if subcategories %} has-subcategories{% endif %}">
+                                    <div class="subject-row">
+                                        <label class="checkbox-label subject-label"><input type="checkbox" name="subject" value="{{ category }}" class="settings-input host-only"> {{ category }}</label>
+                                        {% if subcategories %}
+                                        <button type="button" class="subject-expand" aria-expanded="false" aria-controls="subcategories-{{ slug }}"
+                                            aria-label="{{ category }} subcategories">
+                                            <span class="subject-count">0/{{ subcategories | length }}</span>
+                                            <span class="subject-chevron" aria-hidden="true">▼</span>
+                                        </button>
+                                        {% endif %}
+                                    </div>
+                                    {% if subcategories %}
+                                    <div class="subcategory-list" id="subcategories-{{ slug }}" role="group" aria-label="{{ category }} subcategories" hidden>
+                                        {% for sub in subcategories %}
+                                        <label class="checkbox-label"><input type="checkbox" name="subcategory" value="{{ sub }}" class="settings-input host-only"> {{ sub }}</label>
+                                        {% endfor %}
+                                    </div>
+                                    {% endif %}
+                                </div>
+                                {% endfor %}
                             </div>
                         </div>
                     </div>
@@ -341,8 +358,8 @@
         </div>
         <div class="offcanvas-body">
             <div class="sheet-tools">
-                <button type="button" class="host-only" data-select="subject" data-select-value="all">Select all</button>
-                <button type="button" class="host-only" data-select="subject" data-select-value="none">Clear</button>
+                <button type="button" class="host-only" data-select="subject,subcategory" data-select-value="all">Select all</button>
+                <button type="button" class="host-only" data-select="subject,subcategory" data-select-value="none">Clear</button>
             </div>
             <div data-slot="subjects"></div>
         </div>

@@ -179,6 +179,88 @@ audio::-webkit-media-controls-timeline {
     accent-color: #38b7ff;
 }
 
+/* Subjects: categories, some opening to their subcategories (subjects.js) */
+.subject-tree {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    padding: 0.15rem 0.3rem 0.4rem;
+}
+
+.subject-row {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+}
+
+.subject-row .subject-label {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+/* Shows how many parts are chosen, and opens the list of them. Anyone may
+   look, so it is not host-only. */
+.subject-expand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    flex-shrink: 0;
+    padding: 0.15rem 0.45rem;
+    font-size: 0.75rem;
+    line-height: 1.2;
+    color: #666;
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    cursor: pointer;
+}
+
+.subject-expand:hover {
+    background-color: rgba(0, 0, 0, 0.05);
+}
+
+.subject-expand:focus-visible {
+    outline: 2px solid #1a7db5;
+    outline-offset: 1px;
+}
+
+.subject-count {
+    font-variant-numeric: tabular-nums;
+}
+
+.subject-node.is-on .subject-count {
+    color: #1a7db5;
+    font-weight: 600;
+}
+
+.subject-chevron {
+    font-size: 0.6rem;
+    transform: rotate(-90deg);
+    transition: transform 160ms ease;
+}
+
+.subject-node.is-open .subject-chevron {
+    transform: none;
+}
+
+.subcategory-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.1rem;
+    margin: 0.1rem 0 0.3rem 0.85rem;
+    padding-left: 0.6rem;
+    border-left: 2px solid rgba(56, 183, 255, 0.35);
+}
+
+/* display above would otherwise outrank the hidden attribute */
+.subcategory-list[hidden] {
+    display: none;
+}
+
+.subcategory-list .checkbox-label {
+    font-size: 0.82rem;
+}
+
 /* Tossup metadata */
 .tossup-metadata {
     padding: 0 0 0.6rem;
@@ -1774,6 +1856,76 @@ body {
     .app-sheet .checkbox-label:has(input:focus-visible) {
         outline: 2px solid #1a7db5;
         outline-offset: 2px;
+    }
+
+    /* ---- Subjects sheet ----------------------------------------------------
+       Pills two to a row, as for difficulty. A category with subcategories
+       takes a whole row: its pill, then a button with the count that opens
+       its subcategories as smaller pills underneath. */
+    .app-sheet .subject-tree {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.5rem;
+        padding: 0;
+    }
+
+    .app-sheet .subject-node.has-subcategories {
+        grid-column: 1 / -1;
+    }
+
+    .app-sheet .subject-row {
+        align-items: stretch;
+        gap: 0.5rem;
+    }
+
+    .app-sheet .subject-expand {
+        justify-content: center;
+        min-width: 76px;
+        min-height: 46px;
+        padding: 0 0.6rem;
+        font-size: 0.85rem;
+        font-weight: 600;
+        color: #1a7db5;
+        background-color: #fff;
+        border: 1px solid rgba(26, 125, 181, 0.4);
+        border-radius: 12px;
+    }
+
+    .app-sheet .subject-node.is-open .subject-expand {
+        background-color: #eaf5fc;
+    }
+
+    .app-sheet .subject-chevron {
+        font-size: 0.7rem;
+    }
+
+    /* Some subcategories chosen: the box's own half-tick is hidden here, so
+       the pill shows it */
+    .app-sheet .subject-node.is-partial .subject-label {
+        color: #0b5f8f;
+        background-color: #e3f4ff;
+        border-color: #38b7ff;
+    }
+
+    .app-sheet .subcategory-list {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.4rem;
+        margin: 0.5rem 0 0.25rem;
+        padding: 0.5rem;
+        border-left: 0;
+        border-radius: 12px;
+        background-color: rgba(56, 183, 255, 0.08);
+    }
+
+    .app-sheet .subcategory-list[hidden] {
+        display: none;
+    }
+
+    .app-sheet .subcategory-list .checkbox-label {
+        min-height: 42px;
+        font-size: 0.85rem;
+        font-weight: 500;
     }
 
     /* ---- Steppers: text size and reading speed ----------------------------- */

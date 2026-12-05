@@ -15,7 +15,7 @@ import app as server  # noqa: E402
 from tests.test_room import RAW, SYNC  # noqa: E402
 
 
-def fake_question(difficulties='', categories=''):
+def fake_question(difficulties='', categories='', subcategories=''):
     return {'text': RAW, 'answer': 'Shakespeare', 'setName': 'Test Set', 'number': 1}
 
 
@@ -270,7 +270,7 @@ async def bonus_flow():
     """Bonus mode over the socket: answer without buzzing, then fix a verdict."""
     from tests.test_room import BONUS_SYNC, packet_bonus
 
-    def fake_bonus(difficulties='', categories=''):
+    def fake_bonus(difficulties='', categories='', subcategories=''):
         return packet_bonus(1)
 
     def fake_synth_bonus(owner_id, question, reading_speed):

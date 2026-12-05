@@ -647,6 +647,42 @@ def test_overturned_neg_voids_later_buzzes():
     asyncio.run(_overturned_neg_voids_later_buzzes())
 
 
+def test_clean_subjects_follows_qbreader_meaning():
+    from util.questions import clean_subjects
+    # Narrowed categories keep their parts; whole ones list none
+    assert clean_subjects(['Science', 'History'], ['Biology', 'Physics']) == (['Science', 'History'], ['Biology', 'Physics'])
+    # Every part chosen is the same as the whole category
+    assert clean_subjects(['Science'], ['Biology', 'Chemistry', 'Physics', 'Other Science']) == (['Science'], [])
+    # A part whose category is not chosen, or an unknown name, is dropped
+    assert clean_subjects(['History'], ['Biology', 'Nope']) == (['History'], [])
+    assert clean_subjects(['Nope', 'History', 'History']) == (['History'], [])
+    # Trash is now Pop Culture; qbreader ignores the old name
+    assert clean_subjects(['Trash'], ['Video Games']) == (['Pop Culture'], ['Video Games'])
+
+
+def test_question_filters_send_subcategories():
+    from util.questions import _filters
+    params = _filters('3,4', 'Science,History', 'Biology')
+    assert params['categories'] == 'Science,History' and params['subcategories'] == 'Biology'
+    assert 'subcategories' not in _filters('3', 'History', '')
+
+
+async def _subcategory_settings():
+    fake = Fake()
+    room = make_room(fake)
+    await room.add_player('a', 'Ada')
+    await room.update_settings('a', {'subjects': ['Science', 'Trash'], 'subcategories': ['Biology', 'Movies']})
+    assert room.settings['subjects'] == ['Science', 'Pop Culture']
+    assert room.settings['subcategories'] == ['Biology', 'Movies']
+    # Dropping a category drops its parts, even from a client that sends only subjects
+    await room.update_settings('a', {'subjects': ['Pop Culture']})
+    assert room.settings['subjects'] == ['Pop Culture'] and room.settings['subcategories'] == ['Movies']
+
+
+def test_subcategory_settings():
+    asyncio.run(_subcategory_settings())
+
+
 def test_room_manager_codes_and_sweep():
     fake = Fake()
     mgr = RoomManager()

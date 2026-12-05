@@ -15,6 +15,7 @@ import { BonusView } from './bonus-view.js';
 import { TossupHistory } from './history.js';
 import { VoiceRecorder } from './recorder.js';
 import { MobileLayout } from './mobile.js';
+import { SubjectTree } from './subjects.js';
 
 const NAME_KEY = 'qbv-player-name';
 const SHOW_TEXT_KEY = 'qbv-show-text';
@@ -116,6 +117,8 @@ document.addEventListener('DOMContentLoaded', () => {
     // Phones: panels in bottom sheets, bars above the keyboard, and the
     // text kept in view as it is read. Inert on a wide screen.
     const mobileLayout = new MobileLayout();
+    // Categories and their subcategories, kept in step with each other
+    const subjectTree = new SubjectTree();
 
     // ------------------------------------------------------------------
     // Client state (all of it mirrors the server)
@@ -378,9 +381,10 @@ document.addEventListener('DOMContentLoaded', () => {
         allowRebuzzItem.hidden = st.mode === 'bonuses';
         questionSettings.classList.toggle('filters-off', scrimmage);
         questionSettings.title = scrimmage ? 'A scrimmage plays a whole packet, so these filters do not apply.' : '';
-        for (const box of document.querySelectorAll('input[name="difficulty"], input[name="subject"]')) {
+        for (const box of document.querySelectorAll('input[name="difficulty"]')) {
             box.disabled = !host || scrimmage;
         }
+        subjectTree.setDisabled(!host || scrimmage);
         if (document.activeElement !== setNameInput) setNameInput.value = st.setName || '';
         renderPacketOptions(st.setName, st.packetNumber);
         // Do not fight the host's own edits while they are mid-drag
@@ -392,9 +396,7 @@ document.addEventListener('DOMContentLoaded', () => {
         for (const box of document.querySelectorAll('input[name="difficulty"]')) {
             box.checked = st.difficulties.includes(box.value);
         }
-        for (const box of document.querySelectorAll('input[name="subject"]')) {
-            box.checked = st.subjects.includes(box.value);
-        }
+        subjectTree.apply(st.subjects, st.subcategories || []);
     }
 
     // The packet list follows the chosen set: Random, then 1..N
@@ -1132,6 +1134,7 @@ document.addEventListener('DOMContentLoaded', () => {
             packetNumber: snapshot.settings.packetNumber,
             difficulties: snapshot.settings.difficulties,
             subjects: snapshot.settings.subjects,
+            subcategories: snapshot.settings.subcategories || [],
             readingSpeed: snapshot.settings.readingSpeed,
             allowRebuzz: snapshot.settings.allowRebuzz,
             showText: showTextToggle.checked,
@@ -1345,7 +1348,7 @@ document.addEventListener('DOMContentLoaded', () => {
             settings: {
                 mode: modeSelect.value,
                 difficulties: Array.from(document.querySelectorAll('input[name="difficulty"]:checked')).map(b => b.value),
-                subjects: Array.from(document.querySelectorAll('input[name="subject"]:checked')).map(b => b.value),
+                ...subjectTree.read(),
                 readingSpeed: parseFloat(readingSpeedSlider.value),
                 allowRebuzz: allowRebuzzToggle.checked,
                 setName,

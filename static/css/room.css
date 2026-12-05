@@ -329,7 +329,8 @@
 }
 
 /* A scrimmage plays a whole packet, so the filters stand aside */
-.question-settings.filters-off .checkbox-group {
+.question-settings.filters-off .checkbox-group,
+.question-settings.filters-off .subject-tree {
     opacity: 0.45;
 }
 

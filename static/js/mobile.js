@@ -67,7 +67,7 @@ export class MobileLayout {
                 .observe(count, { childList: true, characterData: true, subtree: true });
         }
         document.addEventListener('change', (event) => {
-            if (event.target.matches?.('input[name="difficulty"], input[name="subject"]')) this.refresh();
+            if (event.target.matches?.('input[name="difficulty"], input[name="subject"], input[name="subcategory"]')) this.refresh();
         });
         this.refresh();
     }
@@ -105,7 +105,12 @@ export class MobileLayout {
             return on && on === boxes.length ? 'All' : String(on);
         };
         set('difficulty', summary('difficulty'));
-        set('subjects', summary('subject'));
+        // A category counts once whether it is played whole or narrowed to
+        // some subcategories (subjects.js marks it .is-on either way)
+        const nodes = Array.from(document.querySelectorAll('.subject-node'));
+        const subjectsOn = nodes.filter(n => n.classList.contains('is-on')).length;
+        const subjectsAll = nodes.length && nodes.every(n => n.querySelector('input[name="subject"]')?.checked);
+        set('subjects', subjectsOn && subjectsAll ? 'All' : String(subjectsOn));
         set('history', document.querySelector('.history-count')?.textContent || '0');
         const players = document.getElementById('playerList');
         if (players) set('players', String(players.children.length));
@@ -119,7 +124,9 @@ export class MobileLayout {
         document.addEventListener('click', (event) => {
             const select = event.target.closest?.('[data-select]');
             if (select) {
-                const boxes = Array.from(document.querySelectorAll(`input[name="${select.dataset.select}"]`));
+                // data-select may name several inputs, e.g. "subject,subcategory"
+                const names = select.dataset.select.split(',').map(n => `input[name="${n.trim()}"]`);
+                const boxes = Array.from(document.querySelectorAll(names.join(', ')));
                 if (!boxes.length || boxes[0].disabled) return;
                 const on = select.dataset.selectValue === 'all';
                 boxes.forEach(box => { box.checked = on; });

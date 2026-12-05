@@ -1,4 +1,5 @@
-// Room client, used for both multiplayer rooms and single player.
+// Room client, used for both multiplayer rooms and single player, in every
+// game mode (tossups, bonuses, and packet scrimmages).
 //
 // This file is a renderer. The server owns the game: it decides who buzzed
 // first, runs the timers, keeps score, and tells every browser where in the
@@ -10,6 +11,7 @@
 // saved to the session cookie so they survive the in-memory room.
 
 import { Tossup } from './tossup.js';
+import { BonusView } from './bonus-view.js';
 import { TossupHistory } from './history.js';
 import { VoiceRecorder } from './recorder.js';
 import { MobileLayout } from './mobile.js';
@@ -42,6 +44,10 @@ document.addEventListener('DOMContentLoaded', () => {
     const tossupNumber = $('tossupNumber');
     const progressBar = document.querySelector('.progress-bar');
     const statusBanner = $('statusBanner');
+    const statusText = statusBanner.querySelector('.status-text');
+    const statusCountdown = statusBanner.querySelector('.status-countdown');
+    const statusTrack = statusBanner.querySelector('.status-timer-track');
+    const statusFill = statusBanner.querySelector('.status-timer-fill');
     const enableAudioButton = $('enableAudio');
 
     const tossupMetadata = document.querySelector('.tossup-metadata');
@@ -58,11 +64,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const voiceButton = $('voiceButton');
     const voiceLabel = voiceButton.querySelector('.voice-label');
 
-    const timerDisplay = document.querySelector('.timer-display');
-    const buzzTimer = document.querySelector('.buzz-timer');
-    const buzzTimerValue = buzzTimer.querySelector('.timer-value');
-    const answerTimer = document.querySelector('.answer-timer');
-    const answerTimerValue = answerTimer.querySelector('.timer-value');
+    const answerCountdown = $('answerCountdown');
+    const promptNote = $('promptNote');
 
     const playerList = $('playerList');
     const connStatus = $('connStatus');
@@ -73,6 +76,13 @@ document.addEventListener('DOMContentLoaded', () => {
     const voiceToggle = $('voice-answer-toggle');
     const voiceItem = $('voice-answer-item');
     const allowRebuzzToggle = $('allow-rebuzz-toggle');
+    const allowRebuzzItem = $('allow-rebuzz-item');
+    const modeSelect = $('mode-select');
+    const scrimmageSettings = $('scrimmage-settings');
+    const setNameInput = $('set-name-input');
+    const setList = $('set-list');
+    const packetSelect = $('packet-select');
+    const questionSettings = document.querySelector('.question-settings');
     const resetScoresButton = $('resetScores');
     const readingSpeedSlider = $('reading-speed');
     const readingSpeedValue = $('reading-speed-value');
@@ -80,6 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const scoreElements = solo ? {
         powers: $('powerScore'), tens: $('tenScore'), negs: $('negScore'), total: $('totalScore'),
+        bonus: $('bonusScore'), bonusItem: $('bonusScoreItem'),
     } : null;
 
     const resultsFeed = $('resultsFeed');
@@ -113,13 +124,17 @@ document.addEventListener('DOMContentLoaded', () => {
     let myId = null;
     let playerName = null;
     let snapshot = null;
-    let tossup = null;           // Tossup instance, used only for text sync
+    let reader = null;           // Tossup instance driving the text of the clip being read
+    let readerTarget = null;     // the element that clip's words are written into
     let currentDuration = null;  // null when the server could not align the audio
     let clockOffset = 0;         // serverTime(ms) - Date.now()
     let clockSamples = [];
     let reconnectDelay = 1000;
     let pendingPlay = null;      // timeout handle for a scheduled start
     let timerTick = null;
+    // The checker's last prompt on my answer, while I can still answer it:
+    // { key, given, directed } where key names the tossup, or the bonus part
+    let activePrompt = null;
     let notificationTimeout = null;
     let saveTimeout = null;
 
@@ -129,8 +144,10 @@ document.addEventListener('DOMContentLoaded', () => {
     let voiceState = null;
     let lastAnswerSpoken = false;
 
-    // What this browser knows about the tossup being read, for the history
-    let live = null;             // { id, setName, audioPath, myAnswer, myResult }
+    // What this browser knows about the question being read, for the history:
+    // { id, kind, setName, audioPath, myAnswer, myResult } for a tossup, plus
+    // { audioPaths, parts, points, totalValue } for a bonus
+    let live = null;
     const recordedIds = new Set(tossupHistory.entries.map(e => e.id));
 
     const playersById = () => Object.fromEntries((snapshot?.players || []).map(p => [p.id, p]));
@@ -138,6 +155,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const me = () => playersById()[myId];
     const serverNow = () => Date.now() + clockOffset;
     const isMyTurn = () => !!snapshot && snapshot.state === 'buzzed' && snapshot.buzzerId === myId;
+    const BONUS_OPEN = ['readingPart', 'answeringPart'];
+    const roundIdOf = (s) => s?.tossup?.id || s?.bonus?.id || null;
+    // Seconds at or below which a countdown turns red
+    const URGENT_SECONDS = 3;
+
+    // Packet counts per set, for the scrimmage pickers
+    let setCatalog = new Map();
+    let packetOptionsKey = null;
+
+    const bonusView = new BonusView(tossupTextElement, (part) => send('toggle', { part }));
     const voiceOn = () => voiceAvailable && voiceToggle.checked;
 
     // ------------------------------------------------------------------
@@ -254,6 +281,8 @@ document.addEventListener('DOMContentLoaded', () => {
             case 'audio': loadAudio(data); break;
             case 'reveal': showReveal(data); break;
             case 'result': showResult(data); break;
+            case 'bonusPart': showBonusPart(data); break;
+            case 'gameOver': showGameOver(data); break;
             case 'error': showNotification(data.message || 'Something went wrong.'); break;
             default: break;
         }
@@ -271,9 +300,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (solo) scheduleSave();
 
         mobileLayout.refresh();
-        if (s.state === 'playTossup' && (!previous || previous.state !== 'playTossup')) {
-            mobileLayout.onTossupStart();
-        }
+        const started = (s.state === 'playTossup' && (!previous || previous.state !== 'playTossup'))
+            || (s.state === 'readingPart' && s.bonus.partIndex === 0 && roundIdOf(previous) !== s.bonus.id);
+        if (started) mobileLayout.onTossupStart();
     }
 
     // ------------------------------------------------------------------
@@ -286,6 +315,9 @@ document.addEventListener('DOMContentLoaded', () => {
             scoreElements.tens.textContent = mine ? mine.tens : 0;
             scoreElements.negs.textContent = mine ? mine.negs : 0;
             scoreElements.total.textContent = mine ? mine.total : 0;
+            scoreElements.bonus.textContent = mine ? mine.bonusPoints : 0;
+            scoreElements.bonusItem.title = mine && mine.ppb != null ? `${mine.ppb} points per bonus` : '';
+            scoreElements.bonusItem.hidden = !(snapshot.mode !== 'tossups' || (mine && mine.bonusesHeard));
         }
         if (!playerList) return;
 
@@ -310,12 +342,16 @@ document.addEventListener('DOMContentLoaded', () => {
             tags.className = 'player-tags';
             if (p.id === snapshot.hostId) tags.appendChild(tag('Host', 'host'));
             if (p.id === snapshot.buzzerId) tags.appendChild(tag('Buzzed', 'buzz'));
+            if (snapshot.bonus && BONUS_OPEN.includes(snapshot.state) && snapshot.bonus.answered.includes(p.id)) {
+                tags.appendChild(tag('Answered'));
+            }
             if (p.lockedOut && p.id !== snapshot.buzzerId) tags.appendChild(tag('Locked out'));
             if (!p.connected) tags.appendChild(tag('Offline'));
 
             const breakdown = document.createElement('span');
             breakdown.className = 'player-breakdown';
-            breakdown.textContent = `${p.powers} P · ${p.tens} T · ${p.negs} N`;
+            breakdown.textContent = `${p.powers} P · ${p.tens} T · ${p.negs} N`
+                + (p.bonusesHeard ? ` · ${p.ppb} PPB` : '');
 
             li.append(name, total, tags, breakdown);
             playerList.appendChild(li);
@@ -335,6 +371,18 @@ document.addEventListener('DOMContentLoaded', () => {
         for (const input of hostOnlyInputs) input.disabled = !host;
 
         const st = snapshot.settings;
+        const scrimmage = st.mode === 'scrimmage';
+        modeSelect.value = st.mode;
+        scrimmageSettings.hidden = !scrimmage;
+        // Rebuzzing is a tossup rule; a packet ignores the filters
+        allowRebuzzItem.hidden = st.mode === 'bonuses';
+        questionSettings.classList.toggle('filters-off', scrimmage);
+        questionSettings.title = scrimmage ? 'A scrimmage plays a whole packet, so these filters do not apply.' : '';
+        for (const box of document.querySelectorAll('input[name="difficulty"], input[name="subject"]')) {
+            box.disabled = !host || scrimmage;
+        }
+        if (document.activeElement !== setNameInput) setNameInput.value = st.setName || '';
+        renderPacketOptions(st.setName, st.packetNumber);
         // Do not fight the host's own edits while they are mid-drag
         if (document.activeElement !== readingSpeedSlider) {
             readingSpeedSlider.value = st.readingSpeed;
@@ -349,6 +397,35 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // The packet list follows the chosen set: Random, then 1..N
+    function renderPacketOptions(setName, packetNumber) {
+        const count = setCatalog.get(setName)
+            || (snapshot.progress && snapshot.progress.setName === setName ? snapshot.progress.packetCount : 0)
+            || 0;
+        const key = `${setName}|${count}|${packetNumber}`;
+        if (key === packetOptionsKey) return;
+        packetOptionsKey = key;
+        const options = [new Option('Random packet', '')];
+        const last = Math.max(count, packetNumber || 0);
+        for (let n = 1; n <= last; n++) options.push(new Option(`Packet ${n}`, String(n)));
+        packetSelect.replaceChildren(...options);
+        packetSelect.value = packetNumber ? String(packetNumber) : '';
+    }
+
+    async function loadSetCatalog() {
+        try {
+            const resp = await fetch('/api/sets');
+            const data = await resp.json();
+            setCatalog = new Map((data.sets || []).map(entry => [entry.name, entry.packets]));
+        } catch (e) {
+            return; // the server can still look a set up when the game starts
+        }
+        setList.replaceChildren(...Array.from(setCatalog.keys(), name => new Option(name)));
+        packetOptionsKey = null;
+        if (snapshot) renderSettings();
+    }
+    loadSetCatalog();
+
     function formatSpeed(value) {
         const n = Number(value);
         return Number.isInteger(n * 10) ? n.toFixed(1) : n.toFixed(2);
@@ -359,24 +436,39 @@ document.addEventListener('DOMContentLoaded', () => {
         const host = isHost();
         const mine = me();
         const playing = s.playback && s.playback.playing;
+        const kind = s.roundKind;
+        const bonus = kind === 'bonus' ? s.bonus : null;
 
         nextButton.disabled = !host || s.state === 'generating';
-        nextButton.textContent = (!solo && s.state === 'init') ? 'Start' : 'Next';
+        // In a scrimmage, a tossup somebody got leads into its bonus
+        const bonusNext = s.mode === 'scrimmage' && kind === 'tossup' && s.progress && s.progress.next === 'bonus';
+        nextButton.textContent = (!solo && s.state === 'init') ? 'Start'
+            : s.state === 'gameOver' ? (s.settings.packetNumber ? 'Next Packet' : 'New Packet')
+            : (bonusNext && s.state === 'revealed') ? 'Start Bonus'
+            : 'Next';
+        nextButton.classList.toggle('to-bonus', bonusNext && s.state === 'revealed');
 
-        pauseButton.disabled = !host || s.state !== 'playTossup';
-        pauseButton.textContent = (s.state === 'playTossup' && !playing) ? 'Resume' : 'Pause';
+        const pausable = s.state === 'playTossup' || s.state === 'readingPart';
+        pauseButton.disabled = !host || !pausable;
+        pauseButton.textContent = (pausable && !playing) ? 'Resume' : 'Pause';
 
+        // No buzzer on a bonus; the answer box is open the whole time instead
+        buzzButton.hidden = !!bonus || (!kind && s.mode === 'bonuses');
         const canBuzz = (s.state === 'playTossup' && playing) || s.state === 'grace';
         buzzButton.disabled = !canBuzz || !mine || mine.lockedOut;
 
-        if (tossupNumber) tossupNumber.textContent = s.tossup ? `Tossup ${s.tossup.number}` : '';
+        if (tossupNumber) tossupNumber.textContent = roundLabel(s);
 
-        // Answer box: only for whoever holds the buzz. While their recording
-        // is being transcribed the box stays but takes no input.
+        // Answer box: on a tossup only for whoever holds the buzz, and while
+        // their recording is being transcribed it stays but takes no input.
+        // On a bonus it is everyone's until they have answered the part.
         const myTurn = s.state === 'buzzed' && s.buzzerId === myId;
-        const answering = myTurn && !s.answerPending && voiceState !== 'uploading';
-        answerInputContainer.classList.toggle('hidden', !myTurn);
-        answerInputContainer.classList.toggle('visible', myTurn);
+        const bonusOpen = !!bonus && BONUS_OPEN.includes(s.state) && !!mine;
+        const answeredPart = bonusOpen && bonus.answered.includes(myId);
+        const showBox = myTurn || bonusOpen;
+        const answering = myTurn ? (!s.answerPending && voiceState !== 'uploading') : (bonusOpen && !answeredPart);
+        answerInputContainer.classList.toggle('hidden', !showBox);
+        answerInputContainer.classList.toggle('visible', showBox);
         answerInput.disabled = !answering;
         submitAnswer.disabled = !answering;
         const freshTurn = myTurn && !(previous && previous.state === 'buzzed' && previous.buzzerId === myId);
@@ -385,48 +477,71 @@ document.addEventListener('DOMContentLoaded', () => {
             answerInput.focus();
             if (voiceOn()) startVoiceAnswer(s);
         }
+        const freshPart = bonusOpen && !(previous && previous.bonus && BONUS_OPEN.includes(previous.state)
+            && previous.bonus.id === bonus.id && previous.bonus.partIndex === bonus.partIndex);
+        if (freshPart) {
+            answerInput.value = '';
+            answerInput.focus({ preventScroll: true });
+        }
         if (!myTurn) cancelVoice();
         renderVoice();
-
-        // Status banner
-        const buzzer = playersById()[s.buzzerId];
-        let banner = '';
-        if (s.state === 'init') {
-            banner = solo ? '' : (host ? 'Press Start when everyone is in.' : 'Waiting for the host to start.');
-        } else if (s.state === 'generating') {
-            banner = 'Generating tossup…';
-        } else if (s.state === 'playTossup' && !playing) {
-            banner = solo ? 'Paused.' : 'Paused by the host.';
-        } else if (s.state === 'grace') {
-            banner = 'Question over. Buzz now if you know it.';
-        } else if (s.state === 'buzzed') {
-            if (!myTurn) banner = `${buzzer ? buzzer.name : 'Someone'} buzzed and is answering…`;
-            else if (s.answerPending) banner = 'Transcribing your answer…';
-            else banner = voiceOn() ? 'You buzzed. Say your answer, or type it.' : 'You buzzed. Type your answer.';
+        if (bonusOpen) {
+            answerInput.placeholder = answeredPart
+                ? (solo ? 'Checking your answer…' : 'Answer sent. Waiting for the others…')
+                : `Answer part ${bonus.partIndex + 1} any time…`;
         }
-        statusBanner.textContent = banner;
-        statusBanner.classList.toggle('hidden', !banner);
-        statusBanner.classList.toggle('buzzed', s.state === 'buzzed');
+        // Status banner, led by the prompt being answered if the checker asked for more
+        const promptKey = myTurn ? `${s.tossup.id}:t`
+            : (bonusOpen && !answeredPart) ? `${bonus.id}:${bonus.partIndex}` : null;
+        if (activePrompt && activePrompt.key !== promptKey) activePrompt = null;
+        renderPrompt(activePrompt);
+        if (activePrompt && answering) answerInput.placeholder = 'Be more specific…';
 
-        // A new tossup clears the previous one's text and answer
-        if (s.tossup && (!previous || !previous.tossup || previous.tossup.id !== s.tossup.id)) {
+        statusText.textContent = activePrompt
+            ? promptBanner(activePrompt)
+            : bannerText(s, { host, playing, myTurn, answeredPart });
+        statusBanner.classList.toggle('prompt', !!activePrompt);
+        statusBanner.classList.toggle('buzzed', s.state === 'buzzed' && !activePrompt);
+        statusBanner.classList.toggle('bonus-next', bonusNext && s.state === 'revealed'
+            || (s.state === 'generating' && s.progress && s.progress.next === 'bonus'));
+
+        // The moment a scrimmage bonus starts, say whose tossup earned it
+        const bonusStarted = bonus && s.mode === 'scrimmage' && bonus.id !== roundIdOf(previous);
+        if (bonusStarted) showNotification(`Bonus for tossup ${bonus.number}. Everyone answers every part.`, 3500);
+
+        // A new question clears the previous one's text and answer
+        const roundId = roundIdOf(s);
+        if (roundId && roundId !== roundIdOf(previous)) {
             tossupTextElement.textContent = '';
             answerDisplay.classList.add('hidden');
-            setNameElement.textContent = s.tossup.setName || '';
-            tossupMetadata.classList.toggle('hidden', !s.tossup.setName);
+            const setName = s.tossup ? s.tossup.setName : bonus.setName;
+            setNameElement.textContent = setName || '';
+            tossupMetadata.classList.toggle('hidden', !setName);
             progressBar.style.width = '0%';
+            if (bonus) bonusView.attach();
         }
-        if (!s.tossup) {
+        if (!roundId) {
             tossupMetadata.classList.add('hidden');
             answerDisplay.classList.add('hidden');
             tossupTextElement.textContent = '';
+            bonusView.reset();
         }
 
-        textDisplay.classList.toggle('hidden', !showTextToggle.checked && s.state !== 'revealed');
+        if (bonus) {
+            bonusView.render(bonus, {
+                state: s.state, myId, players: playersById(), solo, showText: showTextToggle.checked,
+                heading: s.mode === 'scrimmage' ? `Bonus for tossup ${bonus.number}` : `Bonus ${bonus.number}`,
+            });
+            const anyRevealed = bonus.parts.some(p => p.revealed);
+            textDisplay.classList.toggle('hidden', !showTextToggle.checked && !anyRevealed);
+            trackBonus(bonus);
+        } else {
+            textDisplay.classList.toggle('hidden', !showTextToggle.checked && s.state !== 'revealed');
+        }
 
         // Once the answer is showing, whoever answered may overrule the checker
         // A voided answer (an earlier buzz was overturned to correct) cannot be changed
-        const judged = s.state === 'revealed' && s.tossup && s.tossup.results
+        const judged = kind === 'tossup' && s.state === 'revealed' && s.tossup && s.tossup.results
             ? s.tossup.results[myId] : null;
         const myResult = judged && !judged.voided ? judged : null;
         toggleCorrectButton.classList.toggle('hidden', !myResult);
@@ -437,60 +552,218 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // "Tossup 4", or in a scrimmage "Packet 3 · Bonus 7/20"
+    function roundLabel(s) {
+        const what = s.tossup ? `Tossup ${s.tossup.number}` : s.bonus ? `Bonus ${s.bonus.number}` : '';
+        if (s.mode !== 'scrimmage' || !s.progress || !s.progress.packet) return what;
+        const of = what ? `${what}/${s.progress.tossupCount}` : '';
+        return [`Packet ${s.progress.packet}`, of].filter(Boolean).join(' · ');
+    }
+
+    function bannerText(s, { host, playing, myTurn, answeredPart }) {
+        const waitingOnHost = solo ? '' : (host ? '' : ' Waiting for the host.');
+        switch (s.state) {
+            case 'init':
+                if (s.mode === 'scrimmage' && !s.settings.setName) {
+                    return host ? 'Choose a set for the scrimmage, then press ' + (solo ? 'Next.' : 'Start.')
+                        : 'Waiting for the host to choose a set.';
+                }
+                return solo ? '' : (host ? 'Press Start when everyone is in.' : 'Waiting for the host to start.');
+            case 'generating':
+                if (s.mode === 'scrimmage') {
+                    const next = s.progress && s.progress.next;
+                    if (next === 'bonus') return `Tossup ${s.progress.tossup} converted. Loading the bonus…`;
+                    if (next === 'tossup') return `Loading tossup ${s.progress.tossup + 1}…`;
+                    return 'Loading the packet…';
+                }
+                return s.mode === 'bonuses' ? 'Generating bonus…' : 'Generating tossup…';
+            case 'playTossup':
+                return playing ? '' : (solo ? 'Paused.' : 'Paused by the host.');
+            case 'grace':
+                return 'Question over. Buzz now if you know it.';
+            case 'buzzed': {
+                const buzzer = playersById()[s.buzzerId];
+                if (!myTurn) return `${buzzer ? buzzer.name : 'Someone'} buzzed and is answering.`;
+                if (s.answerPending) return 'Transcribing your answer…';
+                return voiceOn() ? 'You buzzed. Say your answer, or type it.' : 'You buzzed. Type your answer.';
+            }
+            case 'readingPart':
+            case 'answeringPart': {
+                if (s.state === 'readingPart' && !playing) return solo ? 'Paused.' : 'Paused by the host.';
+                const part = `Part ${s.bonus.partIndex + 1} of ${s.bonus.partCount}`;
+                if (answeredPart) return solo ? `${part}: checking your answer…` : `${part}: answer sent. Waiting for the others…`;
+                return s.state === 'answeringPart' ? `${part}: time to answer.` : `${part}. Answer any time.`;
+            }
+            case 'partRevealed':
+                return `Part ${s.bonus.partIndex + 2} of ${s.bonus.partCount} starts in`;
+            case 'revealed':
+                if (s.roundKind === 'bonus' && s.mode === 'scrimmage') return `Bonus over.${waitingOnHost}`;
+                if (s.roundKind === 'tossup' && s.mode === 'scrimmage' && s.progress && s.progress.next === 'bonus') {
+                    const [winnerId] = Object.entries(s.tossup.results || {})
+                        .find(([, r]) => r.correct && !r.voided) || [];
+                    const winner = winnerId === myId ? 'You' : (playersById()[winnerId]?.name || 'Someone');
+                    const go = host ? 'Press Start Bonus (N) when ready.' : 'Waiting for the host to start it.';
+                    return `${winner} got the tossup, so the bonus is next. ${go}`;
+                }
+                return '';
+            case 'gameOver':
+                return gameOverText(s);
+            default:
+                return '';
+        }
+    }
+
+    function gameOverText(s) {
+        const where = s.progress ? `${s.progress.setName} packet ${s.progress.packet}` : 'The packet';
+        const ranked = [...s.players].sort((a, b) => b.total - a.total);
+        if (solo || ranked.length < 2) {
+            const mine = me();
+            const ppb = mine && mine.ppb != null ? `, ${mine.ppb} PPB` : '';
+            return `${where} finished: ${mine ? mine.total : 0} points${ppb}.`;
+        }
+        const top = ranked[0];
+        const tied = ranked.filter(p => p.total === top.total);
+        const lead = tied.length > 1 ? `a tie at ${top.total}` : `${top.name} wins with ${top.total}`;
+        return `${where} finished: ${lead}.`;
+    }
+
+    // One countdown, shown wherever it matters: in the status banner with a
+    // bar that drains, on the Buzz button while there is still time to buzz,
+    // and in the answer bar while it is this player's to answer (on a phone
+    // the banner can be scrolled away, but those two sit under the thumb).
     function renderTimer() {
         if (timerTick) {
             clearInterval(timerTick);
             timerTick = null;
         }
-        const t = snapshot.timer;
-        if (!t || !t.kind) {
-            timerDisplay.classList.add('hidden');
-            timerDisplay.classList.remove('active');
-            buzzTimer.classList.add('hidden');
-            answerTimer.classList.add('hidden');
-            return;
+        const t = snapshot.timer && snapshot.timer.kind ? snapshot.timer : null;
+        const mineToAnswer = !!t && t.kind === 'answer' && !answerInput.disabled
+            && !answerInputContainer.classList.contains('hidden');
+
+        statusBanner.classList.toggle('hidden', !statusText.textContent && !t);
+        statusCountdown.classList.toggle('hidden', !t);
+        statusTrack.classList.toggle('hidden', !t);
+        answerCountdown.classList.toggle('hidden', !mineToAnswer);
+        buzzButton.textContent = 'Buzz';
+        statusBanner.classList.remove('urgent');
+        answerCountdown.classList.remove('urgent');
+        if (!t) return;
+
+        // The server's deadline is on its clock; null means the clock is held
+        const secondsLeft = () => (t.deadline ? (t.deadline * 1000 - serverNow()) / 1000 : t.remaining);
+        const total = t.duration || t.remaining || 1;
+
+        // The bar drains by itself between snapshots: jump to where it is
+        // now, then glide to empty over the time that is left
+        const left = Math.max(0, secondsLeft());
+        statusFill.style.transition = 'none';
+        statusFill.style.transform = `scaleX(${Math.min(1, left / total)})`;
+        if (t.deadline) {
+            void statusFill.offsetWidth; // apply the jump before the glide
+            statusFill.style.transition = `transform ${left}s linear`;
+            statusFill.style.transform = 'scaleX(0)';
         }
-        const valueEl = t.kind === 'grace' ? buzzTimerValue : answerTimerValue;
-        timerDisplay.classList.remove('hidden');
-        timerDisplay.classList.add('active');
-        buzzTimer.classList.toggle('hidden', t.kind !== 'grace');
-        answerTimer.classList.toggle('hidden', t.kind !== 'answer');
 
         const update = () => {
-            const remaining = t.deadline
-                ? (t.deadline * 1000 - serverNow()) / 1000
-                : t.remaining;
-            valueEl.textContent = Math.max(0, Math.ceil(remaining));
+            const secs = Math.max(0, Math.ceil(secondsLeft()));
+            const urgent = secs <= URGENT_SECONDS && t.kind !== 'nextPart';
+            statusCountdown.textContent = `${secs}s`;
+            statusBanner.classList.toggle('urgent', urgent);
+            if (mineToAnswer) {
+                answerCountdown.textContent = secs;
+                answerCountdown.classList.toggle('urgent', urgent);
+            }
+            if (t.kind === 'grace' && !buzzButton.hidden) buzzButton.textContent = `Buzz · ${secs}`;
         };
         update();
-        timerTick = setInterval(update, 200);
+        if (t.deadline) timerTick = setInterval(update, 100);
+    }
+
+    // ------------------------------------------------------------------
+    // Prompts: the checker wants more before it accepts or rejects
+    // ------------------------------------------------------------------
+    function promptBanner(prompt) {
+        return prompt.directed
+            ? `Prompt: ${capitalize(prompt.directed)}`
+            : `Prompt on “${prompt.given}”. Be more specific.`;
+    }
+
+    function renderPrompt(prompt) {
+        promptNote.classList.toggle('hidden', !prompt);
+        answerInputContainer.classList.toggle('prompting', !!prompt);
+        if (!prompt) return;
+        promptNote.replaceChildren();
+        const label = document.createElement('strong');
+        label.textContent = 'Prompt';
+        const ask = document.createElement('span');
+        ask.className = 'prompt-ask';
+        ask.textContent = prompt.directed ? capitalize(prompt.directed) : 'More specific, please.';
+        const said = document.createElement('span');
+        said.className = 'prompt-said';
+        said.textContent = `You said “${prompt.given}”`;
+        promptNote.append(label, ask, said);
+    }
+
+    // Called when my answer comes back as a prompt: keep what I typed so I
+    // can add to it, and put the cursor at the end
+    function startPrompt(key, given, directed) {
+        activePrompt = { key, given: given || '', directed: directed || null };
+        answerInput.value = given || '';
+        if (snapshot) {
+            renderControls(snapshot);
+            renderTimer();
+        }
+        answerInput.disabled = false;
+        submitAnswer.disabled = false;
+        answerInput.focus();
+        const end = answerInput.value.length;
+        try { answerInput.setSelectionRange(end, end); } catch (e) { /* not a text input */ }
+        if (navigator.vibrate && mobileLayout.active) navigator.vibrate([20, 40, 20]);
+    }
+
+    function capitalize(text) {
+        const t = String(text || '').trim();
+        return t ? t[0].toUpperCase() + t.slice(1) : t;
     }
 
     // ------------------------------------------------------------------
     // Audio
     // ------------------------------------------------------------------
     function loadAudio(data) {
-        // Moving on before the previous tossup was revealed means it was
+        // Moving on before the previous question was revealed means it was
         // skipped; it still goes in the history so it can be replayed
-        if (live && live.id !== data.id) recordHistory('skipped');
-        if (!live || live.id !== data.id) {
-            live = { id: data.id, setName: data.setName, audioPath: data.audioPath, myAnswer: '', myResult: null };
+        const roundId = data.roundId || data.id;
+        if (live && live.id !== roundId) recordHistory('skipped');
+        if (!live || live.id !== roundId) {
+            live = {
+                id: roundId, kind: data.kind || 'tossup', setName: data.setName, audioPath: data.audioPath,
+                myAnswer: '', myResult: null, audioPaths: [], parts: [], points: 0, totalValue: 0,
+            };
         }
+        if (data.kind === 'bonus') live.audioPaths[data.part] = data.audioPath;
 
-        // Older tossups the server just aged out can no longer be replayed
-        tossupHistory.expire(data.expiredTossupIds);
+        // Older questions the server just aged out can no longer be replayed
+        tossupHistory.expire(data.expiredIds);
 
         currentDuration = data.duration;
-        tossup = new Tossup([], [], 1);
-        tossup.id = data.id;
-        tossup.syncMap = data.syncMap;
-        tossup.powerMarkPos = data.powerMarkPos;
-        tossup.processTextCues();
+        if (reader) reader.stopTextSync(audio);
+        reader = new Tossup([], [], 1);
+        reader.id = data.id;
+        reader.syncMap = data.syncMap;
+        reader.powerMarkPos = data.powerMarkPos;
+        reader.processTextCues();
+        if (data.kind === 'bonus') {
+            bonusView.ensure(roundId);
+            readerTarget = bonusView.textElement(data.part);
+        } else {
+            readerTarget = tossupTextElement;
+        }
 
         if (audio.getAttribute('src') !== data.audioPath) {
             audio.pause();
             audio.src = data.audioPath;
             audio.load();
+            progressBar.style.width = '0%';
         }
         syncPlayback();
     }
@@ -559,8 +832,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     audio.addEventListener('play', () => {
-        if (tossup && showTextToggle.checked) {
-            tossup.startTextSync(tossupTextElement, audio);
+        if (reader && readerTarget && showTextToggle.checked) {
+            reader.startTextSync(readerTarget, audio);
         }
     });
 
@@ -582,7 +855,11 @@ document.addEventListener('DOMContentLoaded', () => {
     // Reveal, results, and the history of tossups read
     // ------------------------------------------------------------------
     function showReveal(data) {
-        if (tossup) tossup.stopTextSync(audio);
+        if (reader) reader.stopTextSync(audio);
+        if (data.kind === 'bonus') {
+            showBonusReveal(data);
+            return;
+        }
         textDisplay.classList.remove('hidden');
         tossupTextElement.textContent = data.text || '';
         answerElement.innerHTML = data.answer || '';
@@ -614,6 +891,26 @@ document.addEventListener('DOMContentLoaded', () => {
     function recordHistory(result) {
         if (!live || recordedIds.has(live.id)) return;
         recordedIds.add(live.id);
+        if (live.kind === 'bonus') {
+            tossupHistory.add({
+                id: live.id,
+                kind: 'bonus',
+                setName: live.setName,
+                leadin: live.leadin || '',
+                parts: live.parts.map((part, i) => ({
+                    text: part.text || '',
+                    answer: part.answer || '',
+                    value: part.value,
+                    audioPath: live.audioPaths[i] || null,
+                    given: part.mine ? part.mine.given : '',
+                    correct: part.mine ? part.mine.correct : null,
+                })),
+                points: live.points,
+                totalValue: live.totalValue,
+                result: result || 'bonus',
+            });
+            return;
+        }
         tossupHistory.add({
             id: live.id,
             setName: live.setName,
@@ -625,7 +922,83 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    // Keep what this browser knows of the bonus in step with the snapshot, so
+    // a bonus skipped part-way still lands in the history with what was heard
+    function trackBonus(bonus) {
+        if (!live || live.id !== bonus.id) return;
+        live.totalValue = bonus.totalValue;
+        live.points = bonus.points[myId] || 0;
+        live.parts = bonus.parts.map((part, i) => ({
+            ...(live.parts[i] || {}),
+            value: part.value,
+            ...(part.revealed ? {
+                text: part.text, answer: part.answer, mine: (part.results || {})[myId] || null,
+            } : {}),
+        }));
+        // A result changed after the bonus went into the history
+        if (recordedIds.has(bonus.id)) {
+            const entry = tossupHistory.entries.find(e => e.id === bonus.id);
+            if (entry && entry.points !== live.points) {
+                tossupHistory.updateEntry(bonus.id, {
+                    points: live.points,
+                    parts: entry.parts.map((p, i) => ({
+                        ...p, correct: live.parts[i]?.mine ? live.parts[i].mine.correct : p.correct,
+                    })),
+                });
+            }
+        }
+    }
+
+    function showBonusReveal(data) {
+        textDisplay.classList.remove('hidden');
+        if (data.setName) {
+            setNameElement.textContent = data.setName;
+            tossupMetadata.classList.remove('hidden');
+        }
+        requestAnimationFrame(() => mobileLayout.follow(tossupTextElement));
+        if (live && live.id === data.roundId) {
+            live.leadin = data.leadin;
+            live.totalValue = data.totalValue;
+            live.points = (data.points || {})[myId] || 0;
+            live.parts = data.parts.map((part, i) => ({
+                text: part.text, answer: part.answer, value: part.value,
+                mine: (part.results || {})[myId] || null,
+            }));
+            data.parts.forEach((part, i) => { if (part.audioPath) live.audioPaths[i] = part.audioPath; });
+            recordHistory();
+        }
+    }
+
+    // A bonus part's answer is out: everyone's verdicts go in the feed
+    function showBonusPart(data) {
+        if (!resultsFeed) return;
+        const results = Object.entries(data.results || {});
+        const label = `part ${data.part + 1}`;
+        if (!results.length) {
+            addResultLine('dead', 'Nobody answered', `${label} — ${stripTags(data.answer)}`, '');
+            return;
+        }
+        for (const [id, r] of results) {
+            const who = playersById()[id];
+            const given = r.given ? `“${r.given}”` : '(no answer)';
+            addResultLine(r.correct ? 'accept' : 'reject', who ? who.name : 'Someone',
+                `${label}: ${given} — ${r.correct ? 'Correct' : 'Incorrect'}`, r.points ? `+${r.points}` : '');
+        }
+    }
+
+    function showGameOver(data) {
+        if (resultsFeed) {
+            const top = (data.players || [])[0];
+            addResultLine('dead', 'Packet over', top ? `— ${top.name} leads with ${top.total}` : '', '');
+        }
+        showNotification('That was the last tossup in the packet.', 4000);
+    }
+
     function showResult(data) {
+        if (data.kind === 'bonus') {
+            showBonusResult(data);
+            return;
+        }
         if (data.override) {
             showOverride(data);
             return;
@@ -647,7 +1020,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 if (data.verdict === 'accept') live.myResult = data.power ? 'power' : 'ten';
                 else if (data.verdict === 'reject') live.myResult = 'neg';
             }
-            let message = data.verdict === 'prompt' ? 'Prompt! Improve your answer.' : `${verdict} ${points}`.trim();
+            if (data.verdict === 'prompt' && snapshot && snapshot.tossup) {
+                startPrompt(`${snapshot.tossup.id}:t`, data.given, data.directedPrompt);
+                lastAnswerSpoken = false;
+                return;
+            }
+            let message = `${verdict} ${points}`.trim();
             const spoken = lastAnswerSpoken && !!data.given;
             if (spoken) message = `Heard ${given} — ${message}`;
             lastAnswerSpoken = false;
@@ -655,6 +1033,28 @@ document.addEventListener('DOMContentLoaded', () => {
         } else {
             showNotification(`${name}: ${verdict}`);
         }
+    }
+
+    // A verdict on a bonus part. Only the player who answered hears it until
+    // the part is over; an override after that is news for everyone.
+    function showBonusResult(data) {
+        const label = `part ${data.part + 1}`;
+        const points = data.points ? `+${data.points}` : '';
+        if (data.override) {
+            const who = playersById()[data.playerId];
+            const verdict = data.verdict === 'accept' ? 'Marked as correct' : 'Marked as incorrect';
+            if (resultsFeed) addResultLine(data.verdict, who ? who.name : 'Someone', `${label} — ${verdict}`, points);
+            if (data.playerId === myId) showNotification(`${verdict} ${points}`.trim());
+            return;
+        }
+        if (data.verdict === 'prompt') {
+            if (snapshot && snapshot.bonus) {
+                startPrompt(`${snapshot.bonus.id}:${data.part}`, data.given, data.directedPrompt);
+            }
+            return;
+        }
+        activePrompt = null;
+        showNotification(data.verdict === 'accept' ? `Correct ${points}`.trim() : 'Incorrect');
     }
 
     // A player overruled the checker on their own answer after the reveal
@@ -727,6 +1127,9 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!solo || !snapshot) return;
         const mine = me();
         const body = {
+            mode: snapshot.settings.mode,
+            setName: snapshot.settings.setName,
+            packetNumber: snapshot.settings.packetNumber,
             difficulties: snapshot.settings.difficulties,
             subjects: snapshot.settings.subjects,
             readingSpeed: snapshot.settings.readingSpeed,
@@ -736,6 +1139,8 @@ document.addEventListener('DOMContentLoaded', () => {
             powers: mine ? mine.powers : 0,
             tens: mine ? mine.tens : 0,
             negs: mine ? mine.negs : 0,
+            bonusPoints: mine ? mine.bonusPoints : 0,
+            bonusesHeard: mine ? mine.bonusesHeard : 0,
             total: mine ? mine.total : 0,
         };
         const blob = new Blob([JSON.stringify(body)], { type: 'application/json' });
@@ -923,24 +1328,33 @@ document.addEventListener('DOMContentLoaded', () => {
         else if (key === 'p' && !e.repeat && !pauseButton.disabled) pauseButton.click();
         else if (e.key === ' ') {
             e.preventDefault();
-            if (!buzzButton.disabled) buzzButton.click();
+            if (!buzzButton.disabled && !buzzButton.hidden) buzzButton.click();
         }
     });
 
     // Host settings go to the server, which echoes them to everyone
     function sendSettings() {
         if (!isHost()) return;
+        const setName = setNameInput.value.trim();
+        // A different set starts again from a random packet
+        const setChanged = snapshot && setName !== (snapshot.settings.setName || '');
+        if (setChanged && setName && setCatalog.size && !setCatalog.has(setName)) {
+            showNotification('That set is not in the list; the game will look it up when it starts.', 4000);
+        }
         send('settings', {
             settings: {
+                mode: modeSelect.value,
                 difficulties: Array.from(document.querySelectorAll('input[name="difficulty"]:checked')).map(b => b.value),
                 subjects: Array.from(document.querySelectorAll('input[name="subject"]:checked')).map(b => b.value),
                 readingSpeed: parseFloat(readingSpeedSlider.value),
                 allowRebuzz: allowRebuzzToggle.checked,
+                setName,
+                packetNumber: setChanged || !packetSelect.value ? null : Number(packetSelect.value),
             }
         });
     }
     for (const input of hostOnlyInputs) {
-        if (input.tagName === 'INPUT') input.addEventListener('change', sendSettings);
+        if (input.tagName === 'INPUT' || input.tagName === 'SELECT') input.addEventListener('change', sendSettings);
     }
     readingSpeedSlider.addEventListener('input', () => {
         readingSpeedValue.textContent = `${readingSpeedSlider.value}x`;
@@ -948,10 +1362,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     showTextToggle.addEventListener('change', () => {
         try { localStorage.setItem(SHOW_TEXT_KEY, String(showTextToggle.checked)); } catch (e) { /* no storage */ }
-        const revealed = snapshot && snapshot.state === 'revealed';
-        textDisplay.classList.toggle('hidden', !showTextToggle.checked && !revealed);
-        if (showTextToggle.checked && tossup && !audio.paused) {
-            tossup.startTextSync(tossupTextElement, audio);
+        if (snapshot) renderControls(snapshot);
+        if (showTextToggle.checked && reader && readerTarget && !audio.paused) {
+            reader.startTextSync(readerTarget, audio);
         }
         if (solo) scheduleSave();
     });

@@ -40,6 +40,7 @@ class PausableTimer:
         self.stopped = False
         self._task: Optional[asyncio.Task] = None
         self._last_tick: Optional[float] = None
+        self._generation = 0
 
     # ------------------------------------------------------------------
     # Running
@@ -52,11 +53,16 @@ class PausableTimer:
         Any countdown already running is stopped first so a timer never fires
         twice for one transition. `on_finish` is awaited only if the countdown
         reaches zero without being stopped.
+
+        The timer is fully armed when this returns: `running`, `remaining` and
+        `deadline` describe the new countdown at once, so a snapshot sent
+        straight after start() shows a live countdown rather than a frozen one.
         """
         self.stop()
+        generation = self._arm(duration)
 
         async def run():
-            finished = await self.start_timer(duration)
+            finished = await self._count_down(generation)
             if finished and on_finish is not None:
                 await on_finish()
 
@@ -69,35 +75,52 @@ class PausableTimer:
         Returns True if the countdown ran to completion and False if it was
         stopped early.
         """
+        return await self._count_down(self._arm(duration))
+
+    def _arm(self, duration: Optional[float]) -> int:
         if duration is not None:
             self.duration = float(duration)
         self.seconds_passed = 0.0
         self.stopped = False
+        self.paused = False
         self._last_tick = time.monotonic()
+        # A countdown left over from an earlier start() sees the number change
+        # and gives up, whatever state it was in when it was replaced.
+        self._generation += 1
+        return self._generation
 
-        while self.seconds_passed < self.duration:
-            if self.stopped:
+    async def _count_down(self, generation: int) -> bool:
+        while True:
+            if self.stopped or generation != self._generation:
                 return False
-            await asyncio.sleep(self.TICK)
-            now = time.monotonic()
-            if not self.paused:
-                # Measure real elapsed time rather than counting ticks, so a
-                # busy event loop cannot stretch the countdown.
-                self.seconds_passed += now - self._last_tick
-            self._last_tick = now
+            self._accrue()
+            left = self.duration - self.seconds_passed
+            if left <= 0:
+                return True
+            await asyncio.sleep(min(self.TICK, left))
 
-        return not self.stopped
+    def _accrue(self):
+        """Add the real time elapsed since the last tick, unless paused, so a
+        busy event loop cannot stretch the countdown."""
+        now = time.monotonic()
+        if not self.paused and self._last_tick is not None:
+            self.seconds_passed += now - self._last_tick
+        self._last_tick = now
 
     # ------------------------------------------------------------------
     # Control
     # ------------------------------------------------------------------
 
     def pause(self):
-        self.paused = True
+        if not self.paused:
+            # Count the time up to this moment, not to the last tick
+            self._accrue()
+            self.paused = True
 
     def resume(self):
-        self.paused = False
-        self._last_tick = time.monotonic()
+        if self.paused:
+            self.paused = False
+            self._last_tick = time.monotonic()
 
     def stop(self):
         self.stopped = True
@@ -117,7 +140,10 @@ class PausableTimer:
 
     @property
     def remaining(self) -> float:
-        return max(0.0, self.duration - self.seconds_passed)
+        passed = self.seconds_passed
+        if self.running and not self.paused and self._last_tick is not None:
+            passed += time.monotonic() - self._last_tick
+        return max(0.0, self.duration - passed)
 
     @property
     def deadline(self) -> Optional[float]:

@@ -8,6 +8,7 @@ from becoming coroutines.
 
 import asyncio
 import json
+from concurrent.futures import ThreadPoolExecutor
 import logging
 import os
 import time
@@ -18,12 +19,14 @@ from google.cloud import speech, texttospeech
 from quart import (Quart, jsonify, redirect, render_template, request,
                    send_from_directory, session, url_for, websocket)
 
-from room import Room, RoomError, RoomManager
+from game import Room, RoomError, RoomManager
+from game.modes import build_mode as build_room_mode
+from util import questions
 from util.audio import audioToText
-from util.fetchQuestions import checkTossupAnswer
-from util.util import (clear_user_folder, create_tossup_folder, generate_tossup_files,
-                       get_file_paths, get_or_create_user_id, get_user_folder,
-                       prune_tossup_folders, read_sync_map, sweep_stale_sessions)
+from util.questions import check_answer
+from util.sets import SetCatalog
+from util.util import (create_tossup_folder, get_or_create_user_id, get_user_folder,
+                       prune_tossup_folders, sweep_stale_sessions, synthesize_clip)
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -86,60 +89,153 @@ def voice_available() -> bool:
 
 
 # ----------------------------------------------------------------------
-# Tossup generation, shared by the single-player route and the rooms
+# Question synthesis, shared by every room
+#
+# Each question gets its own folder under the room's audio folder: a tossup
+# holds one clip, a bonus one clip per part. Blocking, so callers run these in
+# a worker thread; a room pays the cost once per question, not per player.
 # ----------------------------------------------------------------------
 
-def _generate_tossup_sync(owner_id: str, difficulties, subjects, reading_speed: float) -> dict:
-    """Fetch a question, synthesize it, align it, and return what the client
-    needs. Blocking, so callers run it in a worker thread; a room pays this
-    cost once per tossup rather than once per player."""
+def _new_question_folder(owner_id: str):
     if not texttospeech_client:
         raise RuntimeError('Google Cloud Text-to-Speech client not initialized. Please check your credentials.')
-
-    difficulties_str = ','.join(difficulties)
-    subjects_str = ','.join(subjects)
-
     user_folder = get_user_folder(app, owner_id)
-    logger.info(f"Generating tossup for {owner_id} with difficulties {difficulties_str} and subjects {subjects_str}")
+    question_id, folder = create_tossup_folder(user_folder)
+    return user_folder, question_id, folder
 
-    # Each tossup gets its own folder so the ones already read this session
-    # stay playable from the history list instead of being overwritten.
-    tossup_id, tossup_folder = create_tossup_folder(user_folder)
-    file_paths = get_file_paths(tossup_folder)
 
-    tossup, answerLine, setName, power_mark_pos = generate_tossup_files(
-        file_paths, texttospeech_client, difficulties_str, subjects_str, reading_speed)
-
-    # Read sync map. Without it the client has no word timings and cannot
-    # reveal the tossup text as it is read, so make the failure visible.
-    sync_map = read_sync_map(file_paths['sync'])
-    if not sync_map.get('fragments'):
-        logger.warning(
-            f"No sync map produced for tossup {tossup_id}; the text will only "
-            f"be shown once the tossup ends"
-        )
-
-    # Drop the oldest tossups once the session is past the retention cap
+def _housekeeping(owner_id: str, user_folder: str) -> list:
+    """Drop the oldest questions past the retention cap, and reap folders
+    left behind by sessions that closed without notice. Returns the ids of
+    this owner's questions whose audio is gone."""
     expired_ids = prune_tossup_folders(user_folder)
     if expired_ids:
-        logger.info(f"Pruned {len(expired_ids)} expired tossup folders for {owner_id}")
-
-    # Reap folders left behind by sessions that were closed without notice
+        logger.info(f"Pruned {len(expired_ids)} expired question folders for {owner_id}")
     swept = sweep_stale_sessions(app.config['UPLOAD_FOLDER'], keep_user_id=owner_id)
     if swept:
         logger.info(f"Swept {swept} stale session folders")
+    return expired_ids
 
+
+def _synthesize_tossup_sync(owner_id: str, question: dict, reading_speed: float) -> dict:
+    user_folder, tossup_id, folder = _new_question_folder(owner_id)
+    sync_map = synthesize_clip(question['text'], folder, 'audio', texttospeech_client, reading_speed)
+    if not sync_map.get('fragments'):
+        logger.warning(f"No sync map produced for tossup {tossup_id}; the text will only "
+                       f"be shown once the tossup ends")
     return {
-        'success': True,
-        'tossupId': tossup_id,
+        'id': tossup_id,
         'audioPath': f"/static/audio/{owner_id}/{tossup_id}/audio.mp3",
-        'text': tossup,
-        'answer': answerLine,
-        'setName': setName,
+        'text': question['text'],
+        'answer': question['answer'],
+        'setName': question.get('setName') or '',
         'syncMap': sync_map,
-        'powerMarkPos': power_mark_pos,
-        'expiredTossupIds': expired_ids,
+        'expiredIds': _housekeeping(owner_id, user_folder),
     }
+
+
+def _synthesize_bonus_sync(owner_id: str, question: dict, reading_speed: float) -> dict:
+    """The lead-in is read together with the first part, so the first clip
+    sounds like a moderator reading straight through."""
+    user_folder, bonus_id, folder = _new_question_folder(owner_id)
+    parts = question.get('parts') or []
+    if not parts:
+        raise RuntimeError('This bonus has no parts.')
+    texts = list(parts)
+    leadin = (question.get('leadin') or '').strip()
+    if leadin:
+        texts[0] = f"{leadin} {texts[0]}"
+
+    def clip(i):
+        return synthesize_clip(texts[i], folder, f'part{i}', texttospeech_client, reading_speed)
+
+    # Synthesis and alignment are mostly waiting on Google and ffmpeg, so the
+    # parts are prepared side by side
+    with ThreadPoolExecutor(max_workers=len(texts)) as pool:
+        sync_maps = list(pool.map(clip, range(len(texts))))
+
+    answers = question.get('answers') or []
+    values = question.get('values') or []
+    return {
+        'id': bonus_id,
+        'setName': question.get('setName') or '',
+        'leadin': leadin,
+        'parts': [{
+            'text': texts[i],
+            'answer': answers[i] if i < len(answers) else '',
+            'value': values[i] if i < len(values) else 10,
+            'audioPath': f"/static/audio/{owner_id}/{bonus_id}/part{i}.mp3",
+            'syncMap': sync_maps[i],
+        } for i in range(len(texts))],
+        'expiredIds': _housekeeping(owner_id, user_folder),
+    }
+
+
+class LiveSource:
+    """Questions from qbreader, read aloud by Google TTS, for one room."""
+
+    def __init__(self, owner_id: str):
+        self.owner_id = owner_id
+
+    @staticmethod
+    def _filters(settings):
+        return ','.join(settings.get('difficulties') or []), ','.join(settings.get('subjects') or [])
+
+    async def random_tossup(self, settings):
+        question = await asyncio.to_thread(questions.random_tossup, *self._filters(settings))
+        return await self.synth_tossup(question, settings)
+
+    async def random_bonus(self, settings):
+        question = await asyncio.to_thread(questions.random_bonus, *self._filters(settings))
+        return await self.synth_bonus(question, settings)
+
+    async def synth_tossup(self, question, settings):
+        return await asyncio.to_thread(
+            _synthesize_tossup_sync, self.owner_id, question, settings.get('readingSpeed', 1.0))
+
+    async def synth_bonus(self, question, settings):
+        return await asyncio.to_thread(
+            _synthesize_bonus_sync, self.owner_id, question, settings.get('readingSpeed', 1.0))
+
+    async def packet(self, set_name, number):
+        return await asyncio.to_thread(questions.packet, set_name, number)
+
+    async def num_packets(self, set_name):
+        known = set_catalog.packets(set_name)
+        if known:
+            return known
+        return await asyncio.to_thread(questions.num_packets, set_name)
+
+
+# ----------------------------------------------------------------------
+# The set catalog, for choosing a scrimmage packet
+# ----------------------------------------------------------------------
+
+set_catalog = SetCatalog()
+
+
+@app.before_serving
+async def refresh_set_catalog():
+    """Bring data/sets.json up to date in the background once it is a week
+    old. Set SETS_AUTO_REFRESH=0 to turn this off."""
+    if os.getenv('SETS_AUTO_REFRESH', '1') == '0' or not set_catalog.stale:
+        return
+
+    async def run():
+        try:
+            summary = await asyncio.to_thread(
+                set_catalog.refresh, questions.set_list, questions.num_packets)
+            logger.info(f"Set catalog refreshed: {len(summary['added'])} added, "
+                        f"{len(summary['changed'])} changed, {len(summary['removed'])} removed")
+        except Exception as e:
+            logger.warning(f"Could not refresh the set catalog: {e}")
+
+    asyncio.ensure_future(run())
+
+
+@app.route('/api/sets')
+async def list_sets():
+    return jsonify({'sets': set_catalog.as_list()})
 
 
 # ----------------------------------------------------------------------
@@ -216,12 +312,17 @@ async def about():
 def _seed_solo_room(room: Room, user_id: str):
     saved = session.get('game_settings') or {}
     if saved:
+        packet = saved.get('packetNumber')
         room.settings.update({
+            'mode': saved.get('mode') if saved.get('mode') in ('tossups', 'bonuses', 'scrimmage') else 'tossups',
             'difficulties': [str(d) for d in saved.get('difficulties') or []],
             'subjects': [str(s) for s in saved.get('subjects') or []],
             'readingSpeed': float(saved.get('readingSpeed') or 1.0),
             'allowRebuzz': bool(saved.get('allowRebuzz', False)),
+            'setName': str(saved.get('setName') or ''),
+            'packetNumber': int(packet) if isinstance(packet, int) and packet > 0 else None,
         })
+        room.mode = build_room_mode(room)
     scores = session.get('scores') or {}
     if scores:
         room.preset_scores[user_id] = scores
@@ -240,6 +341,9 @@ async def save_settings():
     try:
         data = await request.get_json()
         session['game_settings'] = {
+            'mode': data.get('mode', 'tossups'),
+            'setName': data.get('setName', ''),
+            'packetNumber': data.get('packetNumber'),
             'difficulties': data.get('difficulties', []),
             'subjects': data.get('subjects', []),
             'readingSpeed': data.get('readingSpeed', 1.0),
@@ -251,6 +355,8 @@ async def save_settings():
             'powers': data.get('powers', 0),
             'tens': data.get('tens', 0),
             'negs': data.get('negs', 0),
+            'bonusPoints': data.get('bonusPoints', 0),
+            'bonusesHeard': data.get('bonusesHeard', 0),
             'total': data.get('total', 0)
         }
         return jsonify({'success': True})
@@ -302,20 +408,13 @@ connections = Connections()
 
 
 def _make_room(code: str) -> Room:
-    owner = f'room-{code}'
-
-    async def generate(settings):
-        return await asyncio.to_thread(
-            _generate_tossup_sync, owner,
-            settings['difficulties'], settings['subjects'], settings['readingSpeed'])
-
     async def check(answer_line, given):
-        return await asyncio.to_thread(checkTossupAnswer, answer_line, given)
+        return await asyncio.to_thread(check_answer, answer_line, given)
 
     async def emit(event, payload, to=None):
         await connections.emit(code, event, payload, to)
 
-    return Room(code, generate, check, emit)
+    return Room(code, LiveSource(f'room-{code}'), check, emit)
 
 
 @app.route('/multiplayer')
@@ -434,7 +533,7 @@ async def room_socket(code):
             if kind == 'settings':
                 await guarded(room.update_settings(player_id, msg.get('settings') or {}))
             elif kind == 'next':
-                asyncio.ensure_future(guarded(room.next_tossup(player_id)))
+                asyncio.ensure_future(guarded(room.next_round(player_id)))
             elif kind == 'pause':
                 await guarded(room.pause(player_id))
             elif kind == 'resume':
@@ -447,6 +546,9 @@ async def room_socket(code):
                 await guarded(room.audio_ended(player_id))
             elif kind == 'reset':
                 await guarded(room.reset_scores(player_id))
+            elif kind == 'toggle':
+                part = msg.get('part')
+                await guarded(room.toggle_result(player_id, part if isinstance(part, int) else None))
     finally:
         pump_task.cancel()
         connections.remove(room.code, player_id, queue)

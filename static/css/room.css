@@ -298,3 +298,296 @@
         margin-left: auto;
     }
 }
+
+/* ---- Game modes -------------------------------------------------------- */
+
+.settings-select {
+    width: 100%;
+    padding: 0.4rem 0.55rem;
+    font-size: 0.875rem;
+    border: 1px solid rgba(0, 0, 0, 0.15);
+    border-radius: 7px;
+    background-color: #fff;
+    color: #333;
+}
+
+.settings-select:focus {
+    outline: none;
+    border-color: #38b7ff;
+    box-shadow: 0 0 0 3px rgba(56, 183, 255, 0.18);
+}
+
+.settings-select:disabled {
+    background-color: #f4f4f5;
+    color: #777;
+}
+
+.setting-hint {
+    margin: 0.1rem 0.65rem 0.4rem;
+    font-size: 0.78rem;
+    color: #777;
+}
+
+/* A scrimmage plays a whole packet, so the filters stand aside */
+.question-settings.filters-off .checkbox-group {
+    opacity: 0.45;
+}
+
+/* Bonus parts share the question box, one block per part */
+.bonus-part {
+    padding: 0.6rem 0;
+}
+
+.bonus-part:first-child {
+    padding-top: 0;
+}
+
+.bonus-part + .bonus-part {
+    border-top: 1px solid rgba(0, 0, 0, 0.1);
+}
+
+.bonus-part-value {
+    margin-right: 0.35rem;
+    font-size: 0.8rem;
+    font-weight: 700;
+    color: #888;
+    font-variant-numeric: tabular-nums;
+}
+
+.bonus-part.current .bonus-part-value {
+    color: #1ea6f5;
+}
+
+.bonus-part-answer {
+    margin-top: 0.4rem;
+    font-size: 1rem;
+    color: #2c3e50;
+}
+
+.bonus-part-answer.hidden,
+.bonus-part-verdicts.hidden,
+.bonus-toggle.hidden,
+.bonus-summary.hidden {
+    display: none;
+}
+
+.bonus-part-verdicts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
+    margin-top: 0.35rem;
+}
+
+.bonus-verdict {
+    padding: 0.1rem 0.5rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border-radius: 999px;
+    background-color: rgba(0, 0, 0, 0.06);
+    color: #555;
+}
+
+.bonus-verdict.correct {
+    background-color: #e6f4ea;
+    color: #1e7e34;
+}
+
+.bonus-verdict.incorrect {
+    background-color: #fdecea;
+    color: #c9302c;
+}
+
+.bonus-toggle {
+    margin-top: 0.4rem;
+    padding: 0.25rem 0.65rem;
+    font-size: 0.78rem;
+    font-weight: 600;
+    color: #fff;
+    background-color: #666;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.bonus-toggle.correct {
+    background-color: #4CAF50;
+}
+
+.bonus-toggle.incorrect {
+    background-color: #f44336;
+}
+
+.bonus-summary {
+    margin-top: 0.6rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid rgba(0, 0, 0, 0.1);
+    font-weight: 600;
+}
+
+.buzz-button[hidden] {
+    display: none;
+}
+
+/* History: a bonus lists its parts like the live box does */
+.history-bonus-part + .history-bonus-part {
+    margin-top: 0.6rem;
+    padding-top: 0.6rem;
+    border-top: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.history-result.bonus.dead {
+    background-color: rgba(0, 0, 0, 0.06);
+    color: #555;
+}
+
+/* Scrimmage: a converted tossup leads into its bonus */
+.status-banner.bonus-next {
+    background: rgba(255, 179, 0, 0.2);
+    border-left: 4px solid #f0a500;
+}
+
+.next-tossup-button.to-bonus {
+    background-color: #f0a500;
+    color: #3a2a00;
+}
+
+.bonus-heading {
+    display: inline-block;
+    margin-bottom: 0.6rem;
+    padding: 0.15rem 0.6rem;
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #3a2a00;
+    background-color: #ffe08a;
+    border-radius: 999px;
+}
+
+/* ---- Status banner: what is happening, and the clock when one runs ------- */
+
+.status-row {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.status-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.status-countdown {
+    flex: 0 0 auto;
+    min-width: 2.6rem;
+    padding: 0.05rem 0.55rem;
+    text-align: center;
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    border-radius: 999px;
+    background-color: rgba(255, 255, 255, 0.75);
+}
+
+.status-countdown.hidden,
+.status-timer-track.hidden,
+.answer-countdown.hidden,
+.prompt-note.hidden {
+    display: none;
+}
+
+.status-timer-track {
+    height: 4px;
+    margin-top: 0.45rem;
+    overflow: hidden;
+    border-radius: 999px;
+    background-color: rgba(0, 0, 0, 0.08);
+}
+
+.status-timer-fill {
+    height: 100%;
+    background-color: #1ea6f5;
+    transform-origin: left center;
+}
+
+.status-banner.buzzed .status-timer-fill {
+    background-color: #dc3545;
+}
+
+.status-banner.urgent .status-countdown {
+    color: #fff;
+    background-color: #dc3545;
+}
+
+.status-banner.urgent .status-timer-fill {
+    background-color: #dc3545;
+}
+
+/* ---- Prompts: the checker wants more ---------------------------------- */
+
+.status-banner.prompt {
+    background: rgba(255, 179, 0, 0.22);
+    border-left: 4px solid #f0a500;
+}
+
+.status-banner.prompt .status-timer-fill {
+    background-color: #f0a500;
+}
+
+.answer-input-container {
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.prompt-note {
+    flex: 1 0 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.25rem 0.5rem;
+    padding: 0.4rem 0.6rem;
+    font-size: 0.9rem;
+    color: #3a2a00;
+    background-color: #fff4d6;
+    border-left: 4px solid #f0a500;
+    border-radius: 6px;
+}
+
+.prompt-note strong {
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-size: 0.75rem;
+}
+
+.prompt-ask {
+    font-weight: 600;
+}
+
+.prompt-said {
+    color: #6b5a2e;
+    font-size: 0.82rem;
+}
+
+.answer-input-container.prompting input {
+    border-color: #f0a500;
+    box-shadow: 0 0 0 3px rgba(240, 165, 0, 0.2);
+}
+
+/* Seconds left, beside the answer box, while it is yours to answer */
+.answer-countdown {
+    flex: 0 0 auto;
+    min-width: 2.4rem;
+    padding: 0.35rem 0.5rem;
+    text-align: center;
+    font-size: 1.05rem;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #333;
+    background-color: #f1f3f5;
+    border-radius: 8px;
+}
+
+.answer-countdown.urgent {
+    color: #fff;
+    background-color: #dc3545;
+}

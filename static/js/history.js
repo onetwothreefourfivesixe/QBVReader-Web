@@ -1,4 +1,5 @@
-// Session history of the tossups already read.
+// Session history of the questions already read: tossups, and bonuses with
+// one clip per part.
 //
 // Entry metadata lives in sessionStorage, so it survives a page reload but is
 // gone once the tab closes. The audio itself stays in the user's temporary
@@ -9,7 +10,7 @@ const DEFAULT_STORAGE_KEY = 'qbv-tossup-history';
 
 // Keep in sync with MAX_STORED_TOSSUPS in util/util.py — the server only keeps
 // that many audio folders, so older entries would have nothing to play.
-export const MAX_HISTORY = 20;
+export const MAX_HISTORY = 45;
 
 const RESULTS = {
     power: { label: 'Power', points: '+15' },
@@ -164,8 +165,21 @@ export class TossupHistory {
         header.setAttribute('aria-expanded', String(!collapsed));
     }
 
-    buildItem(entry) {
+    badge(entry) {
+        if (entry.kind === 'bonus') {
+            if (entry.result === 'skipped') return { className: 'skipped', text: 'Bonus skipped' };
+            const ratio = entry.totalValue ? entry.points / entry.totalValue : 0;
+            const tone = ratio >= 2 / 3 ? 'power' : ratio > 0 ? 'ten' : 'dead';
+            return { className: `bonus ${tone}`, text: `Bonus ${entry.points}/${entry.totalValue}` };
+        }
         const result = RESULTS[entry.result] || RESULTS.dead;
+        return {
+            className: entry.result || 'dead',
+            text: result.points ? `${result.label} ${result.points}` : result.label,
+        };
+    }
+
+    buildItem(entry) {
         const contentId = `history-content-${entry.id}`;
 
         const item = document.createElement('div');
@@ -194,9 +208,10 @@ export class TossupHistory {
 
         title.append(number, setName);
 
+        const { className, text } = this.badge(entry);
         const badge = document.createElement('span');
-        badge.className = `history-result ${entry.result || 'dead'}`;
-        badge.textContent = result.points ? `${result.label} ${result.points}` : result.label;
+        badge.className = `history-result ${className}`;
+        badge.textContent = text;
 
         const icon = document.createElement('span');
         icon.className = 'collapse-icon';
@@ -212,6 +227,13 @@ export class TossupHistory {
 
         const body = document.createElement('div');
         body.className = 'history-body';
+
+        if (entry.kind === 'bonus') {
+            this.buildBonusBody(body, entry);
+            content.append(body);
+            item.append(header, content);
+            return item;
+        }
 
         const question = document.createElement('p');
         question.className = 'history-question';
@@ -243,11 +265,51 @@ export class TossupHistory {
         return item;
     }
 
+    buildBonusBody(body, entry) {
+        const parts = entry.parts || [];
+        if (!parts.length) {
+            const none = document.createElement('p');
+            none.className = 'history-question';
+            none.textContent = 'Skipped before any part was read.';
+            body.append(none);
+        }
+        parts.forEach((part, i) => {
+            const block = document.createElement('div');
+            block.className = 'history-bonus-part';
+
+            const question = document.createElement('p');
+            question.className = 'history-question';
+            question.textContent = `[${part.value || 10}] ${part.text || 'Not reached.'}`;
+            block.append(question);
+
+            if (part.answer) {
+                const answer = document.createElement('p');
+                answer.className = 'history-answer';
+                const label = document.createElement('strong');
+                label.textContent = 'ANSWER: ';
+                const answerText = document.createElement('span');
+                answerText.innerHTML = part.answer;
+                answer.append(label, answerText);
+                block.append(answer);
+            }
+            if (part.correct !== null && part.correct !== undefined) {
+                const said = document.createElement('p');
+                said.className = 'history-user-answer';
+                said.textContent = `You answered: ${part.given || '(nothing)'} — ${part.correct ? 'correct' : 'incorrect'}`;
+                block.append(said);
+            }
+            if (part.audioPath) {
+                block.append(this.buildAudio({ ...entry, id: entry.id, audioPath: part.audioPath }));
+            }
+            body.append(block);
+        });
+    }
+
     buildAudio(entry) {
         if (!entry.audioAvailable || !entry.audioPath) {
             const missing = document.createElement('p');
             missing.className = 'history-audio-missing';
-            missing.textContent = 'Audio is no longer available for this tossup.';
+            missing.textContent = 'Audio is no longer available for this question.';
             return missing;
         }
 

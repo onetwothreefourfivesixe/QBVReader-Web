@@ -8,10 +8,11 @@ from quart import Quart as Flask, session
 
 from util.audio import generateTossupTextSync, saveTossupSpeaking
 
-# How many previously read tossups keep their audio on disk per session, so
+# How many previously read questions keep their audio on disk per room, so
 # they can be replayed from the history list. Mirrored by MAX_HISTORY in
 # static/js/history.js — entries beyond this can no longer be played back.
-MAX_STORED_TOSSUPS = 20
+# A scrimmage reads up to 20 tossups and 20 bonuses, so a whole game fits.
+MAX_STORED_TOSSUPS = 45
 
 # A session's folder is reaped once it has gone this long without a new tossup.
 SESSION_TTL_SECONDS = 6 * 60 * 60
@@ -116,39 +117,33 @@ def clear_user_folder(user_folder):
         except OSError as e:
             print(f"Error deleting {path}: {e}")
 
-def get_file_paths(tossup_folder):
-    """Get the paths for all required files for a single tossup."""
-    return {
-        'audio': os.path.join(tossup_folder, 'audio.mp3'),
-        'text': os.path.join(tossup_folder, 'text.txt'),
-        'power': os.path.join(tossup_folder, 'power.json'),
-        'sync': os.path.join(tossup_folder, 'sync.json')
+def synthesize_clip(text, folder, name, client, reading_speed):
+    """Read `text` aloud into `<folder>/<name>.mp3` and align it word by word.
+
+    A tossup is one clip; a bonus is one clip per part. Returns the sync map,
+    which is empty when alignment failed (the text then appears only once the
+    question is over).
+    """
+    paths = {
+        'audio': os.path.join(folder, f'{name}.mp3'),
+        'text': os.path.join(folder, f'{name}.txt'),
+        'power': os.path.join(folder, f'{name}.power.json'),
+        'sync': os.path.join(folder, f'{name}.sync.json'),
     }
-
-def generate_tossup_files(file_paths, client, difficulties, subjects, readingSpeed):
-    """Generate all required files for a tossup."""
-    # Fetch tossup data
-    from util.fetchQuestions import fetchTossup
-    tossup, answer_sanitized, answerLine, setName = fetchTossup(difficulties, subjects)
-    
-    # Save the tossup with the correct file paths
-    powerMarkPositions = saveTossupSpeaking(
-        text=tossup, 
-        speaking_speed=readingSpeed,
-        textPath=file_paths['text'],
-        audioPath=file_paths['audio'],
-        powerMarkPath=file_paths['power'],
-        client=client
+    saveTossupSpeaking(
+        text=text,
+        speaking_speed=reading_speed,
+        textPath=paths['text'],
+        audioPath=paths['audio'],
+        powerMarkPath=paths['power'],
+        client=client,
     )
-    
-    # Generate sync map
     generateTossupTextSync(
-        audio_file_path=file_paths['audio'],
-        text_file_path=file_paths['text'],
-        sync_map_file_path=file_paths['sync'],
+        audio_file_path=paths['audio'],
+        text_file_path=paths['text'],
+        sync_map_file_path=paths['sync'],
     )
-
-    return tossup, answerLine, setName, powerMarkPositions
+    return read_sync_map(paths['sync'])
 
 def read_sync_map(sync_map_path):
     """Read and return the sync map from file."""
@@ -159,4 +154,4 @@ def read_sync_map(sync_map_path):
                 sync_map = json.load(f)
         except Exception as e:
             print(f"Error reading sync map file: {e}")
-    return sync_map
+    return sync_map

@@ -10,7 +10,7 @@ import os
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from room import Room, RoomError, RoomManager, is_power, mark_text, power_mark_offset  # noqa: E402
+from game import Room, RoomError, RoomManager, is_power, mark_text, power_mark_offset  # noqa: E402
 
 RAW = 'This (pronounced "thiss") man wrote Hamlet. For 10 points, (*) name this playwright.'
 WORDS = ['This', 'man', 'wrote', 'Hamlet.', 'For', '10', 'points,', 'name', 'this', 'playwright.']
@@ -19,27 +19,85 @@ SYNC = {'fragments': [
 ]}
 
 
+BONUS_WORDS = ['For', '10', 'points', 'each', 'name', 'this', 'thing.']
+BONUS_SYNC = {'fragments': [
+    {'begin': f'{i * 0.1:.3f}', 'end': f'{(i + 1) * 0.1:.3f}', 'lines': [w]} for i, w in enumerate(BONUS_WORDS)
+]}  # 0.7 s per part
+
+
+def packet_tossup(n):
+    return {'text': RAW, 'answer': 'Shakespeare', 'setName': 'Test Set', 'number': n}
+
+
+def packet_bonus(n):
+    return {'leadin': f'Bonus {n} lead-in.', 'parts': ['Part one.', 'Part two.', 'Part three.'],
+            'answers': ['Alpha', 'Beta', 'Gamma'], 'values': [10, 10, 10],
+            'setName': 'Test Set', 'number': n}
+
+
 class Fake:
-    def __init__(self, verdicts=None, fail_generate=False):
+    """Question source, answer checker and emitter in one."""
+
+    def __init__(self, verdicts=None, fail_generate=False, packet_size=20, bonus_count=None):
         self.events = []
         self.verdicts = list(verdicts or [])
         self.fail_generate = fail_generate
         self.generated = 0
+        self.synthesized = []
+        self.packets_fetched = []
+        self.packet_size = packet_size
+        self.bonus_count = packet_size if bonus_count is None else bonus_count
+        self.expired = []
 
-    async def generate(self, settings):
+    # Source ----------------------------------------------------------------
+    async def random_tossup(self, settings):
+        return await self.synth_tossup(packet_tossup(None), settings)
+
+    async def random_bonus(self, settings):
+        return await self.synth_bonus(packet_bonus(None), settings)
+
+    async def synth_tossup(self, question, settings):
         self.generated += 1
+        self.synthesized.append(('tossup', question.get('number')))
         if self.fail_generate:
             raise RuntimeError('tts down')
         await asyncio.sleep(0.01)
         return {
-            'tossupId': f't{self.generated}',
+            'id': f't{self.generated}',
             'audioPath': f'/static/audio/x/t{self.generated}/audio.mp3',
-            'text': RAW,
-            'answer': 'Shakespeare',
-            'setName': 'Test Set',
+            'text': question['text'],
+            'answer': question['answer'],
+            'setName': question['setName'],
             'syncMap': SYNC,
+            'expiredIds': list(self.expired),
         }
 
+    async def synth_bonus(self, question, settings):
+        self.generated += 1
+        self.synthesized.append(('bonus', question.get('number')))
+        if self.fail_generate:
+            raise RuntimeError('tts down')
+        await asyncio.sleep(0.01)
+        bid = f'b{self.generated}'
+        return {
+            'id': bid,
+            'setName': question['setName'],
+            'leadin': question['leadin'],
+            'parts': [{'text': t, 'answer': a, 'value': v,
+                       'audioPath': f'/static/audio/x/{bid}/part{i}.mp3', 'syncMap': BONUS_SYNC}
+                      for i, (t, a, v) in enumerate(zip(question['parts'], question['answers'], question['values']))],
+            'expiredIds': [],
+        }
+
+    async def packet(self, set_name, number):
+        self.packets_fetched.append((set_name, number))
+        return {'tossups': [packet_tossup(n) for n in range(1, self.packet_size + 1)],
+                'bonuses': [packet_bonus(n) for n in range(1, self.bonus_count + 1)]}
+
+    async def num_packets(self, set_name):
+        return 3 if set_name == 'Test Set' else 0
+
+    # Checker and emitter -----------------------------------------------------
     async def check(self, answer_line, given):
         if self.verdicts:
             return self.verdicts.pop(0)
@@ -57,12 +115,25 @@ class Fake:
     def results(self):
         return [p for e, p, _ in self.events if e == 'result']
 
+    def of(self, kind):
+        return [p for e, p, _ in self.events if e == kind]
+
+
+async def wait_for(condition, timeout=3.0):
+    """Poll until `condition()` holds; timers tick every 0.1 s."""
+    deadline = asyncio.get_running_loop().time() + timeout
+    while not condition():
+        assert asyncio.get_running_loop().time() < deadline, 'timed out waiting'
+        await asyncio.sleep(0.02)
+
 
 def make_room(fake, code='ABCD', **kw):
     kw.setdefault('grace_seconds', 0.3)
     kw.setdefault('answer_seconds', 0.3)
     kw.setdefault('start_lead', 0.0)
-    return Room(code, fake.generate, fake.check, fake.emit, **kw)
+    kw.setdefault('bonus_answer_seconds', 0.3)
+    kw.setdefault('bonus_part_pause', 0.05)
+    return Room(code, fake, fake.check, fake.emit, **kw)
 
 
 # ----------------------------------------------------------------------
@@ -115,7 +186,7 @@ async def _flow_power_then_next():
 
     await asyncio.sleep(0.15)
     await room.buzz('b')
-    assert room.state == 'buzzed' and room.buzzer_id == 'b'
+    assert room.state == 'buzzed' and room.round.buzzer_id == 'b'
 
     # A second buzz while someone holds the buzz is refused
     try:
@@ -242,9 +313,9 @@ async def _flow_pause_and_resume_holds_position():
     await room.next_tossup('a')
     await asyncio.sleep(0.2)
     await room.pause('a')
-    held = room.playBackAudioTimer.getPlaybackPosition()
+    held = room.round.reading.tracker.getPlaybackPosition()
     await asyncio.sleep(0.2)
-    assert abs(room.playBackAudioTimer.getPlaybackPosition() - held) < 0.01
+    assert abs(room.round.reading.tracker.getPlaybackPosition() - held) < 0.01
     assert fake.last_state()['playback']['playing'] is False
     try:
         await room.buzz('a')
@@ -253,7 +324,7 @@ async def _flow_pause_and_resume_holds_position():
         pass
     await room.resume('a')
     await asyncio.sleep(0.1)
-    assert room.playBackAudioTimer.getPlaybackPosition() > held
+    assert room.round.reading.tracker.getPlaybackPosition() > held
 
 
 def test_flow_pause_and_resume_holds_position():
@@ -336,16 +407,10 @@ async def _expired_ids_reach_clients():
     fake = Fake()
     room = make_room(fake)
     await room.add_player('a', 'Ada')
-    real = fake.generate
-
-    async def generate(settings):
-        data = await real(settings)
-        data['expiredTossupIds'] = ['old1']
-        return data
-    room._generate = generate
+    fake.expired = ['old1']
     await room.next_tossup('a')
     audio = [p for e, p, _ in fake.events if e == 'audio'][-1]
-    assert audio['expiredTossupIds'] == ['old1']
+    assert audio['expiredIds'] == ['old1']
 
 
 async def _voice_answer_pauses_timer_and_judges():
@@ -364,7 +429,7 @@ async def _voice_answer_pauses_timer_and_judges():
 
     task = asyncio.create_task(room.answer_voice('a', slow_transcribe))
     await asyncio.sleep(0.05)
-    assert room.answer_pending is True
+    assert room.round.answer_pending is True
     pending = fake.last_state()
     assert pending['answerPending'] is True and pending['timer'] is None
 
@@ -376,7 +441,7 @@ async def _voice_answer_pauses_timer_and_judges():
         pass
 
     assert await task == 'Shakespeare'
-    assert room.answer_pending is False and room.state == 'revealed'
+    assert room.round.answer_pending is False and room.state == 'revealed'
     assert fake.results()[-1]['verdict'] == 'accept' and fake.results()[-1]['given'] == 'Shakespeare'
 
 
@@ -402,7 +467,7 @@ async def _voice_answer_silence_resumes_timer():
     except RoomError as e:
         assert 'heard' in str(e).lower()
     # Still their turn, timer back on, and they can type
-    assert room.state == 'buzzed' and room.answer_pending is False
+    assert room.state == 'buzzed' and room.round.answer_pending is False
     assert fake.last_state()['timer']['kind'] == 'answer'
     await room.answer('a', 'Shakespeare')
     assert fake.results()[-1]['verdict'] == 'accept'
@@ -447,7 +512,7 @@ async def _voice_answer_abandoned_when_room_moves_on():
     await asyncio.sleep(0.05)
     await room.next_tossup('a')  # host moves on mid-transcription
     assert await task is None
-    assert room.answer_pending is False
+    assert room.round.answer_pending is False
     assert not any(r['given'] == 'Shakespeare' for r in fake.results())
 
     # Not the buzzer's turn at all
@@ -590,6 +655,374 @@ def test_room_manager_codes_and_sweep():
     room.last_activity = 0
     mgr.sweep()
     assert mgr.get(room.code) is None
+
+
+# ----------------------------------------------------------------------
+# Bonuses
+# ----------------------------------------------------------------------
+
+async def _bonus_solo_answer_early_and_timeout():
+    fake = Fake()
+    room = make_room(fake)
+    room.solo = True
+    await room.add_player('a', 'Ada')
+    await room.update_settings('a', {'mode': 'bonuses'})
+    await room.next_round('a')
+    assert room.state == 'readingPart' and room.bonus.part_index == 0
+    assert fake.of('audio')[-1]['kind'] == 'bonus' and fake.of('audio')[-1]['part'] == 0
+
+    # No buzzing on a bonus, and voice is for tossups only
+    for action in (room.buzz('a'), room.answer_voice('a', None)):
+        try:
+            await action
+            assert False
+        except RoomError:
+            pass
+
+    # Answering mid-reading ends the part at once in solo
+    await room.answer('a', 'Alpha')
+    assert room.state == 'partRevealed'
+    assert room.players['a'].bonus_points == 10
+    assert fake.of('bonusPart')[-1]['answer'] == 'Alpha'
+
+    # Part two starts after the pause; let it run out with no answer
+    await wait_for(lambda: room.state == 'readingPart' and room.bonus.part_index == 1)
+    await wait_for(lambda: room.state == 'answeringPart')
+    await wait_for(lambda: room.bonus.parts[1].revealed)
+    assert 'a' not in room.bonus.parts[1].results
+
+    # Part three, wrong answer: the bonus ends
+    await wait_for(lambda: room.state == 'readingPart' and room.bonus.part_index == 2)
+    await room.answer('a', 'Delta')
+    assert room.state == 'revealed'
+    a = room.players['a']
+    assert (a.bonus_points, a.bonuses_heard, a.total, a.ppb) == (10, 1, 10, 10.0)
+    reveal = fake.of('reveal')[-1]
+    assert reveal['kind'] == 'bonus' and [p['answer'] for p in reveal['parts']] == ['Alpha', 'Beta', 'Gamma']
+
+    # Mark the wrong part as correct, then a part never answered cannot be
+    await room.toggle_result('a', 2)
+    assert a.bonus_points == 20
+    try:
+        await room.toggle_result('a', 1)
+        assert False
+    except RoomError:
+        pass
+
+
+def test_bonus_solo_answer_early_and_timeout():
+    asyncio.run(_bonus_solo_answer_early_and_timeout())
+
+
+async def _bonus_multiplayer_waits_for_everyone_and_hides_verdicts():
+    fake = Fake()
+    room = make_room(fake, bonus_answer_seconds=5)
+    await room.add_player('a', 'Ada')
+    await room.add_player('b', 'Ben')
+    await room.update_settings('a', {'mode': 'bonuses'})
+    await room.next_round('a')
+
+    await room.answer('a', 'Alpha')
+    assert room.state == 'readingPart', 'the part waits for Ben'
+    assert fake.results()[-1]['verdict'] == 'accept'
+    # Ada's verdict went to Ada alone, and nobody's score has moved yet
+    assert all(to == 'a' for e, p, to in fake.events if e == 'result')
+    assert room.players['a'].bonus_points == 0
+    snap = fake.last_state()
+    assert snap['bonus']['answered'] == ['a'] and 'answer' not in snap['bonus']['parts'][0]
+
+    try:
+        await room.answer('a', 'Alpha again')
+        assert False, 'one answer per part'
+    except RoomError:
+        pass
+
+    await room.answer('b', 'Wrong')
+    assert room.state == 'partRevealed'
+    assert room.players['a'].bonus_points == 10 and room.players['b'].bonus_points == 0
+    part = fake.of('bonusPart')[-1]
+    assert part['results']['a']['correct'] and not part['results']['b']['correct']
+
+    # Ben leaves during part two: Ada's answer is then enough
+    await wait_for(lambda: room.state == 'readingPart' and room.bonus.part_index == 1)
+    await room.answer('a', 'Beta')
+    assert room.state == 'readingPart'
+    await room.remove_player('b')
+    assert room.state == 'partRevealed'
+    assert room.players['b'].bonuses_heard == 1
+
+
+def test_bonus_multiplayer_waits_for_everyone_and_hides_verdicts():
+    asyncio.run(_bonus_multiplayer_waits_for_everyone_and_hides_verdicts())
+
+
+async def _bonus_prompt_and_answer_judged_after_timeout():
+    fake = Fake(verdicts=['prompt'])
+    room = make_room(fake)
+    room.solo = True
+    await room.add_player('a', 'Ada')
+    await room.update_settings('a', {'mode': 'bonuses'})
+    await room.next_round('a')
+    await room.answer('a', 'Alp')
+    assert room.state == 'readingPart' and fake.results()[-1]['verdict'] == 'prompt'
+    await room.answer('a', 'Alpha')
+    assert room.state == 'partRevealed'
+
+    # An answer still at the checker when time runs out is judged, not lost
+    await wait_for(lambda: room.state == 'readingPart' and room.bonus.part_index == 1)
+    slow = asyncio.Event()
+
+    async def slow_check(answer_line, given):
+        await slow.wait()
+        return 'accept'
+    room._check = slow_check
+    task = asyncio.create_task(room.answer('a', 'Beta'))
+    await asyncio.sleep(0.05)
+    await room.bonus._close_part()
+    assert room.state == 'readingPart'
+    slow.set()
+    await task
+    assert room.state == 'partRevealed' and room.players['a'].bonus_points == 20
+
+
+def test_bonus_prompt_and_answer_judged_after_timeout():
+    asyncio.run(_bonus_prompt_and_answer_judged_after_timeout())
+
+
+async def _next_during_bonus_moves_on_cleanly():
+    fake = Fake()
+    room = make_room(fake)
+    await room.add_player('a', 'Ada')
+    await room.update_settings('a', {'mode': 'bonuses'})
+    await room.next_round('a')
+    first = room.bonus
+    await room.next_round('a')
+    assert room.bonus is not first and room.bonus.part_index == 0
+    await asyncio.sleep(0.5)
+    assert first.state == 'readingPart', 'the abandoned bonus never advances'
+
+
+def test_next_during_bonus_moves_on_cleanly():
+    asyncio.run(_next_during_bonus_moves_on_cleanly())
+
+
+# ----------------------------------------------------------------------
+# Scrimmages
+# ----------------------------------------------------------------------
+
+async def _scrimmage_reads_bonus_only_after_a_conversion():
+    fake = Fake(packet_size=3)
+    room = make_room(fake)
+    await room.add_player('a', 'Ada')
+    await room.add_player('b', 'Ben')
+
+    await room.update_settings('a', {'mode': 'scrimmage'})
+    try:
+        await room.next_round('a')
+        assert False, 'a scrimmage needs a set'
+    except RoomError:
+        pass
+
+    await room.update_settings('a', {'mode': 'scrimmage', 'setName': 'Test Set', 'packetNumber': 2})
+    await room.next_round('a')
+    assert fake.packets_fetched == [('Test Set', 2)]
+    assert room.round.kind == 'tossup'
+    assert fake.last_state()['progress']['tossup'] == 1
+
+    assert fake.last_state()['progress']['next'] == 'tossup', 'nobody has the tossup yet'
+
+    # Ben gets tossup 1: its bonus is next, for everyone
+    await room.buzz('b')
+    await room.answer('b', 'Shakespeare')
+    assert fake.last_state()['progress']['next'] == 'bonus'
+    next_task = asyncio.create_task(room.next_round('a'))
+    await asyncio.sleep(0)
+    assert fake.last_state()['state'] == 'generating' and fake.last_state()['progress']['next'] == 'bonus'
+    await next_task
+    assert room.round.kind == 'bonus' and room.round.number == 1
+    await room.answer('a', 'Alpha')
+    await room.answer('b', 'Alpha')
+    assert room.players['a'].bonus_points == 10 and room.players['b'].bonus_points == 10
+
+    # Skipping the rest of the bonus moves on to tossup 2
+    await room.next_round('a')
+    assert room.round.kind == 'tossup' and room.round.number == 2
+
+    # Tossup 2 goes dead (skipped): no bonus, straight to tossup 3
+    await room.next_round('a')
+    assert room.round.kind == 'tossup' and room.round.number == 3
+
+    # Tossup 3 is negged, then the packet is done
+    await room.buzz('a')
+    await room.answer('a', 'Marlowe')
+    await room.next_round('a')
+    assert room.state == 'gameOver'
+    over = fake.of('gameOver')[-1]
+    assert over['packet'] == 2 and over['players'][0]['name'] == 'Ben'
+    assert fake.last_state()['progress']['finished'] is True
+
+    # Bonuses 2 and 3 may have been prepared ahead, but none was ever read
+    assert len([e for e in fake.of('audio') if e['kind'] == 'bonus' and e['part'] == 0]) == 1
+
+    # Next again starts the following packet of the set
+    await room.next_round('a')
+    assert room.settings['packetNumber'] == 3 and fake.packets_fetched[-1] == ('Test Set', 3)
+    assert room.round.number == 1
+
+
+def test_scrimmage_reads_bonus_only_after_a_conversion():
+    asyncio.run(_scrimmage_reads_bonus_only_after_a_conversion())
+
+
+async def _scrimmage_random_packet_twenty_tossups_and_bonus_fallback():
+    fake = Fake(packet_size=22, bonus_count=1)
+    room = make_room(fake)
+    room.solo = True
+    await room.add_player('a', 'Ada')
+    await room.update_settings('a', {'mode': 'scrimmage', 'setName': 'Test Set'})
+    await room.next_round('a')
+    mode = room.mode
+    assert 1 <= mode.packet_number <= 3
+    assert len(mode.tossups) == 20, 'tiebreakers are left out'
+
+    # Tossup 1 converted, but the packet has only bonus 1; tossup 2's bonus
+    # falls back to nothing once it is used
+    await room.buzz('a')
+    await room.answer('a', 'Shakespeare')
+    await room.next_round('a')
+    assert room.round.kind == 'bonus'
+    await room.next_round('a')
+    await room.buzz('a')
+    await room.answer('a', 'Shakespeare')
+    await room.next_round('a')
+    assert room.round.kind == 'tossup' and room.round.number == 3
+
+    # Unknown set
+    await room.update_settings('a', {'setName': 'Nope'})
+    await room.next_round('a')
+    assert room.state == 'init' and 'no packets' in fake.of('error')[-1]['message']
+
+
+def test_scrimmage_random_packet_twenty_tossups_and_bonus_fallback():
+    asyncio.run(_scrimmage_random_packet_twenty_tossups_and_bonus_fallback())
+
+
+async def _scrimmage_prepares_next_questions_ahead():
+    fake = Fake(packet_size=4)
+    room = make_room(fake)
+    await room.add_player('a', 'Ada')
+    await room.update_settings('a', {'mode': 'scrimmage', 'setName': 'Test Set', 'packetNumber': 1})
+    await room.next_round('a')
+    await asyncio.sleep(0.05)
+    # Tossup 1 is playing; tossup 2 and bonus 1 are already synthesized
+    assert ('tossup', 2) in fake.synthesized and ('bonus', 1) in fake.synthesized
+    before = len(fake.synthesized)
+    await room.buzz('a')
+    await room.answer('a', 'Shakespeare')
+    await room.next_round('a')   # bonus 1, already prepared
+    await room.next_round('a')   # tossup 2, already prepared
+    assert room.round.number == 2
+    assert fake.synthesized[before:].count(('bonus', 1)) == 0
+    assert fake.synthesized[before:].count(('tossup', 2)) == 0
+
+
+def test_scrimmage_prepares_next_questions_ahead():
+    asyncio.run(_scrimmage_prepares_next_questions_ahead())
+
+
+# ----------------------------------------------------------------------
+# Countdowns and prompts
+# ----------------------------------------------------------------------
+
+async def _countdown_is_live_in_the_snapshot_sent_at_once():
+    fake = Fake()
+    room = make_room(fake, answer_seconds=10)
+    await room.add_player('a', 'Ada')
+    await room.next_round('a')
+    await room.buzz('a')
+    # The very snapshot broadcast by the buzz must already be counting down
+    timer = fake.last_state()['timer']
+    assert timer['kind'] == 'answer' and timer['deadline'] is not None, timer
+    assert 9.5 < timer['remaining'] <= 10 and timer['duration'] == 10
+
+    # A prompt restarts the clock, and that snapshot is live too
+    fake.verdicts = [{'directive': 'prompt', 'directedPrompt': 'which playwright?'}]
+    await asyncio.sleep(0.3)
+    await room.answer('a', 'Will')
+    prompt = fake.results()[-1]
+    assert prompt['verdict'] == 'prompt' and prompt['directedPrompt'] == 'which playwright?'
+    timer = fake.last_state()['timer']
+    assert timer['deadline'] is not None and timer['remaining'] > 9.5
+
+
+def test_countdown_is_live_in_the_snapshot_sent_at_once():
+    asyncio.run(_countdown_is_live_in_the_snapshot_sent_at_once())
+
+
+async def _bonus_prompt_is_private_and_remembered_in_the_result():
+    fake = Fake(verdicts=[{'directive': 'prompt', 'directedPrompt': 'which alpha?'}, 'accept'])
+    room = make_room(fake, bonus_answer_seconds=5)
+    await room.add_player('a', 'Ada')
+    await room.add_player('b', 'Ben')
+    await room.update_settings('a', {'mode': 'bonuses'})
+    await room.next_round('a')
+
+    await room.answer('a', 'Alp')
+    prompt = fake.results()[-1]
+    assert prompt['verdict'] == 'prompt' and prompt['directedPrompt'] == 'which alpha?'
+    assert [to for e, p, to in fake.events if e == 'result'] == ['a'], 'only Ada hears her prompt'
+    assert 'a' not in fake.last_state()['bonus']['answered'], 'Ada may still answer'
+
+    await room.answer('a', 'Alpha Centauri')
+    await room.answer('b', 'Nope')
+    part = fake.of('bonusPart')[-1]
+    assert part['results']['a'] == {'given': 'Alpha Centauri', 'correct': True, 'points': 10, 'prompted': 'Alp'}
+    assert 'prompted' not in part['results']['b']
+
+    # Between parts the room shows the wait as a countdown
+    timer = fake.last_state()['timer']
+    assert timer['kind'] == 'nextPart' and timer['deadline'] is not None
+
+
+def test_bonus_prompt_is_private_and_remembered_in_the_result():
+    asyncio.run(_bonus_prompt_is_private_and_remembered_in_the_result())
+
+
+# ----------------------------------------------------------------------
+# Set catalog
+# ----------------------------------------------------------------------
+
+def test_set_catalog_incremental_refresh(tmp_path=None):
+    import tempfile
+    from datetime import datetime
+    from util.sets import SetCatalog
+
+    year = datetime.now().year
+    folder = tmp_path or tempfile.mkdtemp()
+    path = os.path.join(str(folder), 'sets.json')
+    with open(path, 'w') as f:
+        f.write('{"2010 Old Set": 10, "%d Recent Set": 5, "2011 Gone Set": 3}' % year)
+
+    catalog = SetCatalog(path)
+    assert catalog.packets('2010 Old Set') == 10
+    asked = []
+
+    def num_packets(name):
+        asked.append(name)
+        if name == 'Broken Set':
+            raise RuntimeError('down')
+        return {'2010 Old Set': 99, f'{year} Recent Set': 7, f'{year} New Set': 4}.get(name, 0)
+
+    names = ['2010 Old Set', f'{year} Recent Set', f'{year} New Set', 'Broken Set']
+    summary = catalog.refresh(lambda: names, num_packets)
+    assert '2010 Old Set' not in asked, 'old sets are not recounted by default'
+    assert summary['added'] == [f'{year} New Set']
+    assert summary['changed'] == {f'{year} Recent Set': [5, 7]}
+    assert summary['removed'] == ['2011 Gone Set']
+    assert list(SetCatalog(path).sets) == [f'{year} New Set', f'{year} Recent Set', '2010 Old Set']
+
+    catalog.refresh(lambda: names, num_packets, full=True)
+    assert catalog.packets('2010 Old Set') == 99
 
 
 if __name__ == '__main__':

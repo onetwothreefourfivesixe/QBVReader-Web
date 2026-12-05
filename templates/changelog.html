@@ -23,6 +23,22 @@
 
     <div class="tab-content site-tab-content">
         <div class="tab-pane fade show active" id="web" role="tabpanel" aria-labelledby="tab-web" tabindex="0">
+            {% call version_card('2.3.0', 'November 13th, 2026') %}
+            <li>Added a Game Mode setting with two new modes alongside tossups
+                <ul>
+                    <li>Bonuses: each part is read in turn and you can type your answer at any time, with no buzzer.
+                        Every player in a room answers each part on their own; the answer appears once everyone has
+                        answered or time runs out, and the next part follows a few seconds later</li>
+                    <li>Scrimmage: plays one packet of a set in order, 20 tossups with each one's bonus read whenever
+                        somebody gets the tossup. Pick the set and packet, or let it choose a random packet</li>
+                </ul>
+            </li>
+            <li>Bonus points and points per bonus (PPB) are now part of the score</li>
+            <li>Bonuses are kept in the history with each part's audio</li>
+            <li>Fixed the Mark as Correct button doing nothing</li>
+            <li>Tossups from 2025 and 2026 sets are now included</li>
+            {% endcall %}
+
             {% call version_card('2.2.0', 'November 8th, 2026') %}
             <li>Re-added the button under the answer line to mark your answer as correct or incorrect once the answer
                 is shown, with your score and history updated to match

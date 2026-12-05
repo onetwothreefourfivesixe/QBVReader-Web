@@ -18,8 +18,6 @@ from aeneas.task import TaskConfiguration
 from aeneas.textfile import TextFileFormat
 import aeneas.globalconstants as gc
 
-from util.fetchQuestions import fetchTossup
-
 logger = logging.getLogger(__name__)
 
 

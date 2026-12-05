@@ -15,17 +15,19 @@ import app as server  # noqa: E402
 from tests.test_room import RAW, SYNC  # noqa: E402
 
 
-def fake_generate(owner_id, difficulties, subjects, reading_speed):
+def fake_question(difficulties='', categories=''):
+    return {'text': RAW, 'answer': 'Shakespeare', 'setName': 'Test Set', 'number': 1}
+
+
+def fake_synthesize(owner_id, question, reading_speed):
     return {
-        'success': True,
-        'tossupId': 'abc123',
+        'id': 'abc123',
         'audioPath': f'/static/audio/{owner_id}/abc123/audio.mp3',
-        'text': RAW,
-        'answer': 'Shakespeare',
-        'setName': 'Test Set',
+        'text': question['text'],
+        'answer': question['answer'],
+        'setName': question['setName'],
         'syncMap': SYNC,
-        'powerMarkPos': [0],
-        'expiredTossupIds': [],
+        'expiredIds': [],
     }
 
 
@@ -38,8 +40,9 @@ async def recv_until(ws, kind, limit=20):
 
 
 async def main():
-    server._generate_tossup_sync = fake_generate
-    server.checkTossupAnswer = lambda answer_line, given: 'accept' if given == 'Shakespeare' else 'reject'
+    server.questions.random_tossup = fake_question
+    server._synthesize_tossup_sync = fake_synthesize
+    server.check_answer = lambda answer_line, given: 'accept' if given == 'Shakespeare' else 'reject'
     server.app.config['TESTING'] = True
 
     host = server.app.test_client()
@@ -123,6 +126,7 @@ async def main():
 
     await solo_flow()
     await voice_flow()
+    await bonus_flow()
 
 
 async def solo_flow():
@@ -176,7 +180,7 @@ async def solo_flow():
 
         await ws.send(json.dumps({'type': 'next'}))
         audio = await recv_until(ws, 'audio')
-        assert 'expiredTossupIds' in audio
+        assert 'expiredIds' in audio
     print('ok    solo flow')
 
 
@@ -260,6 +264,62 @@ async def voice_flow():
     assert 'data-voice="0"' in (await page.get_data()).decode()
     print('ok    voice flow')
 
+
+
+async def bonus_flow():
+    """Bonus mode over the socket: answer without buzzing, then fix a verdict."""
+    from tests.test_room import BONUS_SYNC, packet_bonus
+
+    def fake_bonus(difficulties='', categories=''):
+        return packet_bonus(1)
+
+    def fake_synth_bonus(owner_id, question, reading_speed):
+        return {
+            'id': 'bon1', 'setName': question['setName'], 'leadin': question['leadin'], 'expiredIds': [],
+            'parts': [{'text': t, 'answer': a, 'value': 10, 'audioPath': f'/static/audio/{owner_id}/bon1/part{i}.mp3',
+                       'syncMap': BONUS_SYNC} for i, (t, a) in enumerate(zip(question['parts'], question['answers']))],
+        }
+
+    server.questions.random_bonus = fake_bonus
+    server._synthesize_bonus_sync = fake_synth_bonus
+    server.check_answer = lambda answer_line, given: 'accept' if given == answer_line else 'reject'
+
+    sets = await (await server.app.test_client().get('/api/sets')).get_json()
+    assert any(entry['name'] == '2025 ACF Fall' and entry['packets'] == 15 for entry in sets['sets'])
+
+    player = server.app.test_client()
+    html = (await (await player.get('/play')).get_data()).decode()
+    assert 'mode-select' in html and 'set-name-input' in html
+    code = html.split('data-room-code="')[1][:4]
+
+    async with player.websocket(f'/ws/{code}') as ws:
+        await ws.send(json.dumps({'type': 'join', 'name': 'You'}))
+        me_id = (await recv_until(ws, 'welcome'))['playerId']
+        await ws.send(json.dumps({'type': 'settings', 'settings': {'mode': 'bonuses'}}))
+        state = await recv_until(ws, 'state')
+        while state['settings']['mode'] != 'bonuses':
+            state = await recv_until(ws, 'state')
+
+        await ws.send(json.dumps({'type': 'next'}))
+        audio = await recv_until(ws, 'audio')
+        assert audio['kind'] == 'bonus' and audio['part'] == 0 and audio['audioPath'].endswith('part0.mp3')
+
+        await ws.send(json.dumps({'type': 'buzz'}))
+        assert 'bonus' in (await recv_until(ws, 'error'))['message']
+
+        await ws.send(json.dumps({'type': 'answer', 'answer': 'Wrong'}))
+        result = await recv_until(ws, 'result')
+        assert result['kind'] == 'bonus' and result['verdict'] == 'reject'
+        part = await recv_until(ws, 'bonusPart')
+        assert part['part'] == 0 and part['answer'] == 'Alpha'
+
+        await ws.send(json.dumps({'type': 'toggle', 'part': 0}))
+        override = await recv_until(ws, 'result')
+        assert override['override'] and override['verdict'] == 'accept' and override['points'] == 10
+        state = await recv_until(ws, 'state')
+        while next(p for p in state['players'] if p['id'] == me_id)['bonusPoints'] != 10:
+            state = await recv_until(ws, 'state')
+    print('ok    bonus flow')
 
 if __name__ == '__main__':
     asyncio.run(main())

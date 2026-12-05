@@ -32,17 +32,6 @@
         </div>
     </div>
 
-    <div class="timer-display hidden">
-        <div class="buzz-timer hidden">
-            <span class="timer-label">Time to buzz:</span>
-            <span class="timer-value">8</span>
-        </div>
-        <div class="answer-timer hidden">
-            <span class="timer-label">Time to answer:</span>
-            <span class="timer-value">10</span>
-        </div>
-    </div>
-
     <div class="main-container">
         <!-- Left column: room, players, game settings -->
         <div class="game-settings">
@@ -66,6 +55,30 @@
                     {% if not solo %}
                     <p class="host-only-note" id="hostNote">Only the host can change the game settings.</p>
                     {% endif %}
+                    <div class="setting-item stacked mode-item">
+                        <label class="setting-label" for="mode-select">Game Mode</label>
+                        <select id="mode-select" class="settings-select settings-input host-only">
+                            <option value="tossups">Tossups</option>
+                            <option value="bonuses">Bonuses</option>
+                            <option value="scrimmage">Scrimmage (one packet)</option>
+                        </select>
+                    </div>
+                    {# Scrimmage only: which packet to play. The set list comes from /api/sets. #}
+                    <div class="scrimmage-settings" id="scrimmage-settings" hidden>
+                        <div class="setting-item stacked">
+                            <label class="setting-label" for="set-name-input">Set</label>
+                            <input type="text" id="set-name-input" class="settings-select host-only" list="set-list"
+                                placeholder="Search sets, e.g. 2025 ACF Fall" autocomplete="off" spellcheck="false">
+                            <datalist id="set-list"></datalist>
+                        </div>
+                        <div class="setting-item stacked">
+                            <label class="setting-label" for="packet-select">Packet</label>
+                            <select id="packet-select" class="settings-select host-only">
+                                <option value="">Random packet</option>
+                            </select>
+                        </div>
+                        <p class="setting-hint">20 tossups, each followed by its bonus when someone gets it.</p>
+                    </div>
                     {# Phones only: the tossup text size, kept in the browser #}
                     <div class="setting-item text-size-item">
                         <span class="setting-label">Text size</span>
@@ -80,7 +93,7 @@
                             <input type="checkbox" id="show-text-toggle" checked>
                             <span class="slider round"></span>
                         </label>
-                        <label class="setting-label" for="show-text-toggle">Show Tossup Text</label>
+                        <label class="setting-label" for="show-text-toggle">Show Question Text</label>
                     </div>
                     {# Personal, like the text toggle: each player's own microphone. Hidden when the server has no speech service or the browser cannot record. #}
                     <div class="setting-item" id="voice-answer-item" {% if not voice %}hidden{% endif %}>
@@ -90,7 +103,7 @@
                         </label>
                         <label class="setting-label" for="voice-answer-toggle" title="After you buzz, say your answer instead of typing it">Answer by Voice</label>
                     </div>
-                    <div class="setting-item">
+                    <div class="setting-item" id="allow-rebuzz-item">
                         <label class="switch">
                             <input type="checkbox" id="allow-rebuzz-toggle" class="settings-input host-only">
                             <span class="slider round"></span>
@@ -118,7 +131,7 @@
             <p>Shortcuts:</p>
             <p><strong>N</strong>: Next{% if not solo %} (host){% endif %}</p>
             <p><strong>P</strong>: Pause{% if not solo %} (host){% endif %}</p>
-            <p><strong>Spacebar</strong>: Buzz</p>
+            <p><strong>Spacebar</strong>: Buzz (tossups)</p>
             <p><strong>Enter</strong>: Send answer</p>
         </div>
 
@@ -157,21 +170,31 @@
                             <span class="score-label">Negs:</span>
                             <span class="score-value" id="negScore">0</span>
                         </div>
+                        <div class="score-item" id="bonusScoreItem" hidden>
+                            <span class="score-label">Bonus:</span>
+                            <span class="score-value" id="bonusScore">0</span>
+                        </div>
                         <div class="score-item">
                             <span class="score-label">Total:</span>
                             <span class="score-value" id="totalScore">0</span>
                         </div>
                     </div>
-                    {% else %}
-                    <span id="tossupNumber" class="tossup-number"></span>
                     {% endif %}
+                    <span id="tossupNumber" class="tossup-number"></span>
                 </div>
                 <div class="progress-container">
                     <div class="progress-bar"></div>
                 </div>
             </div>
 
-            <div id="statusBanner" class="status-banner hidden"></div>
+            {# What is happening now, with the countdown when a clock is running #}
+            <div id="statusBanner" class="status-banner hidden" role="status" aria-live="polite">
+                <div class="status-row">
+                    <span class="status-text"></span>
+                    <span class="status-countdown hidden" aria-label="Seconds left"></span>
+                </div>
+                <div class="status-timer-track hidden"><div class="status-timer-fill"></div></div>
+            </div>
             <button type="button" id="enableAudio" class="enable-audio-button" hidden>Tap to enable audio</button>
 
             <div class="tossup-text-container">
@@ -187,11 +210,14 @@
                 <button type="button" id="toggleCorrect" class="toggle-correct-button hidden">Mark as Correct</button>
             </div>
             <div class="answer-input-container hidden">
+                {# Shown when the checker prompts: what was said and what to add #}
+                <div id="promptNote" class="prompt-note hidden" role="alert"></div>
                 <input type="text" id="answerInput" placeholder="Type your answer..." disabled>
                 <button type="button" id="voiceButton" class="voice-button" title="Stop recording and send your answer" hidden>
                     <span class="voice-dot" aria-hidden="true"></span>
                     <span class="voice-label">Done</span>
                 </button>
+                <span id="answerCountdown" class="answer-countdown hidden" aria-label="Seconds left to answer"></span>
                 <button id="submitAnswer" class="submit-button" disabled>Submit</button>
             </div>
 
@@ -214,16 +240,16 @@
             </div>
             {% endif %}
 
-            <!-- Tossups already read, with their audio, for replaying -->
+            <!-- Questions already read, with their audio, for replaying -->
             <div class="tossup-history">
                 <div class="collapsible-header" data-target="history-content" data-persist role="button" tabindex="0"
                     aria-expanded="true" aria-controls="history-content">
-                    <label>Previous Tossups <span class="history-count">0</span></label>
+                    <label>Previous Questions <span class="history-count">0</span></label>
                     <span class="collapse-icon" aria-hidden="true">▼</span>
                 </div>
                 <div id="history-content" class="collapsible-content">
                     <div class="history-panel">
-                        <p class="history-empty">Tossups you read this session will be listed here.</p>
+                        <p class="history-empty">Questions you play this session will be listed here.</p>
                         <div class="history-list"></div>
                         <button type="button" id="clearHistory" class="clear-history-button">Clear History</button>
                     </div>

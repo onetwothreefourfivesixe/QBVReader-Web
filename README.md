@@ -56,8 +56,9 @@ inactivity.
 
 ## Requirements
 
-- Python 3.11
-- `ffmpeg` and `espeak`, which aeneas needs for alignment
+- Python 3.12
+- `ffmpeg` and `espeak`, which aeneas needs for alignment, plus the development headers it
+  compiles against (`libespeak-dev`, `festival-dev` and `libestools-dev` on Debian/Ubuntu)
 - A Google Cloud project with the Text-to-Speech API enabled and a service account key
 
 ## Setup
@@ -75,12 +76,12 @@ inactivity.
    pip install -r requirements.txt
    ```
 
-   aeneas is deliberately not listed in `requirements.txt` because it needs NumPy 1.x. Install it
-   against a pinned NumPy, as the Dockerfile does:
+   aeneas is deliberately not listed in `requirements.txt`. The PyPI release (1.7.3.0) cannot
+   build on Python 3.12, so the Dockerfile installs a fork that can, against a pinned NumPy 1.x:
 
    ```bash
-   pip install "numpy==1.26.4" "cython<3" "setuptools<70"
-   pip install --no-build-isolation "aeneas==1.7.3.0"
+   pip install "numpy==1.26.4" "setuptools==84.2.1" "wheel==0.48.0"
+   pip install --no-build-isolation "aeneas @ git+https://github.com/avinashvarna/aeneas.git@3a9bc17c0e578f3f39a27954650a1f9b821ee5f2"
    ```
 
 3. Put your Google service account key in the project folder (for example `credentials.json`) and

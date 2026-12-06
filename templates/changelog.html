@@ -23,6 +23,15 @@
 
     <div class="tab-content site-tab-content">
         <div class="tab-pane fade show active" id="web" role="tabpanel" aria-labelledby="tab-web" tabindex="0">
+            {% call version_card('2.3.1', 'December 5th, 2026') %}
+            <li>Subjects can be narrowed to subcategories, such as Biology within Science or British Literature
+                within Literature. Open a subject with its arrow to pick them, on a computer or a phone</li>
+            <li>Added the Other Academic subject</li>
+            <li>Fixed the Trash subject, now called Pop Culture, which was giving questions from every subject</li>
+            <li>The server now runs on Python 3.12, with an updated version of the library that keeps the question
+                text in step with the audio</li>
+            {% endcall %}
+
             {% call version_card('2.3.0', 'November 13th, 2026') %}
             <li>Added a Game Mode setting with two new modes alongside tossups
                 <ul>
@@ -123,7 +132,8 @@
             <li>Custom packets can now be uploaded and played by the bot (use the <code>!uploadset &lt;name&gt;</code>
                 command and upload the PDF to Discord)
                 <ul>
-                    <li>Alternatively, run <code>!uploadset &lt;name&gt; &lt;Google Drive link to the PDF&gt;</code></li>
+                    <li>Alternatively, run <code>!uploadset &lt;name&gt; &lt;Google Drive link to the PDF&gt;</code>
+                    </li>
                 </ul>
             </li>
             <li>Cleaned up and clarified the <code>!help &lt;command&gt;</code> explanations</li>
